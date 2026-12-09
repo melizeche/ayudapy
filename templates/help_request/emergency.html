@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% load leaflet_tags %}
+{% load humanize %}
+
+{% block title %}{{ emergency.name }} | AyudaPy{% endblock %}
+{% block fb-title %}{{ emergency.name }} | AyudaPy{% endblock %}
+{% block fb-description %}Pedidos de ayuda de las personas afectadas: {{ emergency.name }}{% endblock %}
+
+{% block bread %}
+  <nav class="breadcrumb has-arrow-separator" aria-label="breadcrumbs">
+    <ul>
+        <li>
+            <span class="icon is-small">
+            <i class="fas fa-home" aria-hidden="true"></i>
+            </span>
+            <a href="/">Inicio</a>
+        </li>
+        <li class="is-active"><a href="#" aria-current="page">{{ emergency.name }}</a></li>
+      </ul>
+  </nav>
+{% endblock bread %}
+
+{% block content %}
+{% if not emergency.active %}
+<div class="notification is-info center">
+  Vista previa: esta emergencia no está activa, solo la ve el equipo de AyudaPy.
+</div>
+{% endif %}
+
+<div class="title center">
+  {{ emergency.name }}
+</div>
+<div class="subtitle center is-size-6">
+  Pedidos de ayuda desde el {{ emergency.start|date:"j \d\e F, H:i" }} h{% if emergency.end %} hasta el {{ emergency.end|date:"j \d\e F, H:i" }} h{% endif %}
+  ({{ total }} pedido{{ total|pluralize }})
+</div>
+{% if emergency.description %}
+<div class="content center">
+  <p>{{ emergency.description|linebreaksbr }}</p>
+</div>
+{% endif %}
+
+<div class="columns is-centered">
+  {% if general_contacts %}
+  <div class="column is-6">
+    <div class="notification is-danger">
+      <p class="title is-5">Números de emergencia</p>
+      <p class="is-size-7" style="margin-bottom: .75em;">Si hay riesgo para la vida, llamá primero a emergencias.</p>
+      <ul>
+        {% for contact in general_contacts %}
+        <li style="margin-bottom: .4em;">
+          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+  <div class="column is-6">
+    {% regroup contacts by group as contact_groups %}
+    {% for contact_group in contact_groups %}
+    <div class="notification is-warning">
+      {% if contact_group.grouper %}<p class="title is-5">{{ contact_group.grouper }}</p>{% endif %}
+      <ul>
+        {% for contact in contact_group.list %}
+        <li style="margin-bottom: .4em;">
+          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+    <div class="buttons is-centered">
+      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
+      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
+    </div>
+  </div>
+</div>
+
+{% if not total %}
+<div class="notification is-warning center is-size-5">
+  Todavía no hay pedidos de ayuda en esta emergencia, volvé en un rato
+</div>
+{% endif %}
+
+<div class="columns is-centered">
+  <div class="column is-6">
+    <div class="row">
+      {% leaflet_map "main" callback="main_map_init" %}
+    </div>
+  </div>
+  <div class="column is-6">
+    <div class="panel is-danger">
+      <p class="panel-heading">
+        Pedidos de ayuda
+      </p>
+      <div style="overflow-y:auto;max-height:75vh;padding:15px;">
+        {% for pedido in list_paginated %}
+          <div class="media">
+            <a href="/pedidos/{{pedido.id}}?emergencia={{ emergency.slug }}" class="has-text-grey-dark" title="{{pedido.added}}">
+              <div class="media-content">
+                <div class="content">
+                  <p>
+                    <i class="fas fa-people-carry" aria-hidden="true"></i>
+                    <strong style="color:#363636;">#{{pedido.id}} | {{pedido.name}}</strong>
+                    <small>{{pedido.added|naturaltime}}</small>
+                    <br>
+                    {{pedido.title}}
+                  </p>
+                </div>
+              </div>
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if list_paginated.paginator.num_pages > 1 %}
+      {% include "includes/nav_paginator_controls.html" %}
+    {% endif %}
+  </div>
+</div>
+
+{{ geojson|json_script:"emergency-requests" }}
+{{ area|json_script:"emergency-area" }}
+<script type="text/javascript">
+  /**
+   * Escape text typed by anyone (names and titles) before putting it in
+   * popup HTML, so it is shown as text and never run.
+   */
+  function escapeHTML(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function main_map_init(map, options) {
+    var data = JSON.parse(document.getElementById('emergency-requests').textContent);
+    // Lets the request page lead back here in its breadcrumb.
+    var fromEmergency = '?emergencia={{ emergency.slug|escapejs }}';
+    var area = JSON.parse(document.getElementById('emergency-area').textContent);
+
+    map.setMaxZoom(17);
+    map.addControl(new L.Control.Fullscreen({
+      title: {
+        'false': 'Ver en Pantalla Completa',
+        'true': 'Salir de Pantalla Completa',
+      }
+    }));
+
+    var markerClusters = L.markerClusterGroup();
+    var markers = L.geoJSON(data, {
+      onEachFeature: function (feature, layer) {
+        var pk = escapeHTML(feature.properties.pk);
+        var url = '/pedidos/' + pk + fromEmergency;
+        var popup = '<a class="subtitle" href="' + url + '"><h1>Pedido #' + pk +
+          '</h1></a><p class="has-text-weight-bold">Nombre: ' + escapeHTML(feature.properties.name) + '</p><p>' + escapeHTML(feature.properties.title) + '</p>' +
+          '<a class="is-size-6" href="' + url + '">Ver Pedido</a>';
+        layer.bindPopup(popup);
+        markerClusters.addLayer(layer);
+      }
+    });
+    map.addLayer(markerClusters);
+
+    // Open on the area of the emergency; without one, on its requests.
+    if (area) {
+      var areaLayer = L.geoJSON(area, {
+        interactive: false,
+        style: { color: '#e0393e', weight: 2, fillOpacity: 0.05 }
+      }).addTo(map);
+      map.fitBounds(areaLayer.getBounds());
+    } else if (data.features.length) {
+      map.fitBounds(markers.getBounds(), { padding: [50, 50], maxZoom: 15 });
+    }
+  }
+</script>
+{% endblock %}

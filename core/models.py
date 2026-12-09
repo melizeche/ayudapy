@@ -4,7 +4,7 @@ from os import path
 from django.conf import settings
 from django.contrib.gis.db import models
 from django.contrib.postgres.search import SearchVectorField, SearchQuery, SearchRank
-from django.db.models import F
+from django.db.models import F, Q
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils.safestring import mark_safe
@@ -12,7 +12,7 @@ from django.utils.translation import gettext as _
 from geopy.geocoders import Nominatim
 from simple_history.models import HistoricalRecords
 
-from core.utils import create_thumbnail, rename_img
+from core.utils import city_to_code, create_thumbnail, rename_img
 
 
 logger = logging.getLogger(__name__)
@@ -143,10 +143,9 @@ class HelpRequest(models.Model):
         return HelpRequest.objects.filter(phone=self.phone).update(active=False)
 
     def save(self, *args, **kwargs):
-        from unidecode import unidecode
         city = self._get_city()
         self.city = city
-        self.city_code = unidecode(city).replace(" ", "_")
+        self.city_code = city_to_code(city)
         self.phone = self.phone.replace(" ", "")
         if not self.id:
             self._deactivate_duplicates()
@@ -390,3 +389,143 @@ class HelpRequestOwner(models.Model):
         primary_key=True
     )
     user_iid = models.ForeignKey(User, on_delete=models.CASCADE)
+
+
+# Emergency: a special page for the victims of one disaster (a storm, a flood...)
+
+class Emergency(models.Model):
+    """A disaster with its own page: the help requests made in its area since
+    it started, and the phone numbers people affected may need.
+
+    Set up from the admin, so the next emergency needs no code change.
+    """
+
+    name = models.CharField(
+        "Nombre", max_length=100, help_text="Título de la página, por ejemplo: Temporal en Asunción"
+    )
+    slug = models.SlugField(
+        "Dirección", max_length=100, unique=True,
+        help_text="Parte final de la dirección de la página: /emergencia/&lt;dirección&gt;",
+    )
+    button_text = models.CharField(
+        "Texto del botón", max_length=60, help_text="Lo que dice el botón de la página principal"
+    )
+    button_subtitle = models.CharField(
+        "Subtítulo del botón", max_length=120, blank=True, help_text="Texto chico debajo del texto del botón"
+    )
+    description = models.TextField(
+        "Descripción", blank=True, help_text="Texto opcional que se muestra debajo del título de la página"
+    )
+    start = models.DateTimeField("Inicio", help_text="Se muestran los pedidos hechos desde este momento")
+    end = models.DateTimeField(
+        "Fin", null=True, blank=True,
+        help_text="Opcional: no se muestran los pedidos hechos después de este momento",
+    )
+    area = models.MultiPolygonField(
+        "Zona en el mapa", srid=4326, null=True, blank=True,
+        help_text="Se muestran los pedidos marcados dentro de esta zona",
+    )
+    cities = models.CharField(
+        "Ciudades", max_length=400, blank=True,
+        help_text="Se muestran también los pedidos de estas ciudades, separadas por comas, por ejemplo: Asunción, Lambaré",
+    )
+    active = models.BooleanField(
+        "Activa", default=False, db_index=True,
+        help_text="Si está activa, la página se puede ver y su botón aparece en la página principal",
+    )
+
+    class Meta:
+        verbose_name = "emergencia"
+        verbose_name_plural = "emergencias"
+        ordering = ["-start"]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        errors = {}
+        if not self.area and not self.city_codes():
+            errors["cities"] = "Marcá una zona en el mapa, escribí al menos una ciudad, o las dos cosas."
+        if self.start and self.end and self.end <= self.start:
+            errors["end"] = "El fin tiene que ser posterior al inicio."
+        if errors:
+            raise ValidationError(errors)
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+
+        return reverse("emergency-detail", kwargs={"slug": self.slug})
+
+    def city_codes(self):
+        """The ``city_code`` of each city in ``cities``, as HelpRequest stores it."""
+        return [city_to_code(city.strip()) for city in self.cities.split(",") if city.strip()]
+
+    def help_requests(self):
+        """Open requests made in the area of the emergency while it lasted, newest first."""
+        in_area = Q()
+        if self.area:
+            in_area |= Q(location__within=self.area)
+        for city_code in self.city_codes():
+            in_area |= Q(city_code__iexact=city_code)
+        if not in_area:
+            return HelpRequest.objects.none()
+
+        help_requests = HelpRequest.objects.filter(in_area, active=True, resolved=False, added__gte=self.start)
+        if self.end:
+            help_requests = help_requests.filter(added__lte=self.end)
+        return help_requests.order_by("-added")
+
+
+class EmergencyContact(models.Model):
+    """A phone number shown on emergency pages.
+
+    Without an emergency it is a general number (911, firefighters...) shown on
+    every emergency page; with one, it is shown on that emergency's page only.
+    """
+
+    emergency = models.ForeignKey(
+        Emergency, verbose_name="Emergencia", related_name="contacts",
+        on_delete=models.CASCADE, null=True, blank=True,
+        help_text="Dejalo vacío para un número general, que aparece en todas las emergencias",
+    )
+    group = models.CharField(
+        "Grupo", max_length=60, blank=True,
+        help_text="Los números de una emergencia se agrupan bajo este título, por ejemplo: Municipalidad de Asunción",
+    )
+    name = models.CharField("Nombre", max_length=120, help_text="Para qué llamar, por ejemplo: Bomberos Voluntarios")
+    number = models.CharField("Número", max_length=30, help_text="Tal como se muestra, por ejemplo: 132 o 0992 495 633")
+    whatsapp = models.BooleanField(
+        "Solo WhatsApp", default=False,
+        help_text="Marcalo si el número atiende solo por WhatsApp: el enlace abre un chat en vez de llamar",
+    )
+    order = models.PositiveIntegerField("Orden", default=0)
+
+    class Meta:
+        verbose_name = "número de emergencia"
+        verbose_name_plural = "números de emergencia"
+        ordering = ["group", "order", "pk"]
+
+    def __str__(self):
+        return f"{self.number} ({self.name})"
+
+    @property
+    def tel(self):
+        """What a phone dials: short numbers as they are, others with Paraguay's code."""
+        number = self.number.strip()
+        digits = "".join(c for c in number if c.isdigit())
+        if number.startswith("+"):
+            return f"+{digits}"
+        if number.startswith("*"):
+            return f"*{digits}"
+        if digits.startswith("0") and len(digits) > 6:
+            return f"+595{digits[1:]}"
+        return digits
+
+    @property
+    def link(self):
+        """Where tapping the number goes: a WhatsApp chat or a phone call."""
+        if self.whatsapp:
+            return f"https://wa.me/{self.tel.lstrip('+')}"
+        return f"tel:{self.tel}"
