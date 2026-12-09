@@ -155,6 +155,14 @@ class Migration(migrations.Migration):
                         verbose_name="Número",
                     ),
                 ),
+                (
+                    "whatsapp",
+                    models.BooleanField(
+                        default=False,
+                        help_text="Marcalo si el número atiende solo por WhatsApp: el enlace abre un chat en vez de llamar",
+                        verbose_name="Solo WhatsApp",
+                    ),
+                ),
                 ("order", models.PositiveIntegerField(default=0, verbose_name="Orden")),
                 (
                     "emergency",
