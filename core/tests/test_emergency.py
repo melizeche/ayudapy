@@ -38,11 +38,20 @@ class InitialDataTests(TestCase):
         self.assertTrue(storm.active)
         self.assertEqual(START, storm.start)
         self.assertIsNotNone(storm.area)
+        municipality = storm.contacts.filter(group="Municipalidad de Asunción").order_by("order")
         self.assertEqual(
-            {"0992 495 633", "0985 853 144", "*916", "0981 274 883", "(021) 162"},
-            set(storm.contacts.values_list("number", flat=True)),
+            [
+                ("0985 853 144", True),  # official: fallen trees, WhatsApp
+                ("021 627 3512", True),  # official: Atención al Ciudadano, WhatsApp
+                ("021 627 3211", False),  # official: calls
+                ("021 627 3510", False),  # official: calls
+                ("*916", False),
+                ("0981 274 883", True),
+            ],
+            [(c.number, c.whatsapp) for c in municipality],
         )
-        self.assertEqual(["0981 274 883"], [c.number for c in storm.contacts.filter(whatsapp=True)])
+        self.assertEqual(["(021) 162"], [c.number for c in storm.contacts.exclude(group="Municipalidad de Asunción")])
+        self.assertFalse(storm.contacts.filter(number="0992 495 633").exists())
 
 
 class CleanSlateMixin:
