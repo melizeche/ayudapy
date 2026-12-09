@@ -496,6 +496,10 @@ class EmergencyContact(models.Model):
     )
     name = models.CharField("Nombre", max_length=120, help_text="Para qué llamar, por ejemplo: Bomberos Voluntarios")
     number = models.CharField("Número", max_length=30, help_text="Tal como se muestra, por ejemplo: 132 o 0992 495 633")
+    whatsapp = models.BooleanField(
+        "Solo WhatsApp", default=False,
+        help_text="Marcalo si el número atiende solo por WhatsApp: el enlace abre un chat en vez de llamar",
+    )
     order = models.PositiveIntegerField("Orden", default=0)
 
     class Meta:
@@ -509,9 +513,19 @@ class EmergencyContact(models.Model):
     @property
     def tel(self):
         """What a phone dials: short numbers as they are, others with Paraguay's code."""
-        digits = "".join(c for c in self.number if c.isdigit())
-        if self.number.strip().startswith("+"):
+        number = self.number.strip()
+        digits = "".join(c for c in number if c.isdigit())
+        if number.startswith("+"):
             return f"+{digits}"
+        if number.startswith("*"):
+            return f"*{digits}"
         if digits.startswith("0") and len(digits) > 6:
             return f"+595{digits[1:]}"
         return digits
+
+    @property
+    def link(self):
+        """Where tapping the number goes: a WhatsApp chat or a phone call."""
+        if self.whatsapp:
+            return f"https://wa.me/{self.tel.lstrip('+')}"
+        return f"tel:{self.tel}"

@@ -49,8 +49,8 @@
       <ul>
         {% for contact in general_contacts %}
         <li style="margin-bottom: .4em;">
-          <a href="tel:{{ contact.tel }}" style="text-decoration: none;"><strong class="is-size-5">📞 {{ contact.number }}</strong></a>
-          &middot; {{ contact.name }}
+          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
         </li>
         {% endfor %}
       </ul>
@@ -65,8 +65,8 @@
       <ul>
         {% for contact in contact_group.list %}
         <li style="margin-bottom: .4em;">
-          <a href="tel:{{ contact.tel }}" style="text-decoration: none;"><strong class="is-size-5">📞 {{ contact.number }}</strong></a>
-          &middot; {{ contact.name }}
+          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
         </li>
         {% endfor %}
       </ul>

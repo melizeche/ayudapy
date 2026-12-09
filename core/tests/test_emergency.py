@@ -39,8 +39,10 @@ class InitialDataTests(TestCase):
         self.assertEqual(START, storm.start)
         self.assertIsNotNone(storm.area)
         self.assertEqual(
-            {"0992 495 633", "0985 853 144"}, set(storm.contacts.values_list("number", flat=True))
+            {"0992 495 633", "0985 853 144", "*916", "0981 274 883", "(021) 162"},
+            set(storm.contacts.values_list("number", flat=True)),
         )
+        self.assertEqual(["0981 274 883"], [c.number for c in storm.contacts.filter(whatsapp=True)])
 
 
 class CleanSlateMixin:
@@ -137,6 +139,17 @@ class EmergencyContactTests(TestCase):
     def test_numbers_with_a_country_code_are_kept(self):
         self.assertEqual("+595992495633", self.tel("+595 992 495 633"))
 
+    def test_star_numbers_keep_the_star(self):
+        self.assertEqual("*916", self.tel("*916"))
+
+    def test_a_phone_number_is_called(self):
+        self.assertEqual("tel:+595992495633", EmergencyContact(number="0992 495 633").link)
+
+    def test_a_whatsapp_number_opens_a_chat(self):
+        self.assertEqual(
+            "https://wa.me/595981274883", EmergencyContact(number="(0981) 274-883", whatsapp=True).link
+        )
+
 
 class EmergencyPageTests(CleanSlateMixin, GeocodedTestCase):
     def get(self, emergency, **kwargs):
@@ -181,6 +194,15 @@ class EmergencyPageTests(CleanSlateMixin, GeocodedTestCase):
         self.assertContains(response, 'href="tel:+595985853144"')
         self.assertContains(response, "Municipalidad")
         self.assertNotContains(response, "Otra ciudad")
+
+    def test_a_whatsapp_number_links_to_a_chat(self):
+        emergency = make_emergency()
+        EmergencyContact.objects.create(emergency=emergency, name="Grúa", number="0981 274 883", whatsapp=True)
+
+        response = self.get(emergency)
+
+        self.assertContains(response, 'href="https://wa.me/595981274883"')
+        self.assertContains(response, "solo WhatsApp")
 
     def test_an_inactive_emergency_is_not_found(self):
         self.assertEqual(404, self.get(make_emergency(active=False)).status_code)

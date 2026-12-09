@@ -68,7 +68,7 @@ admin.site.register(Category)
 
 class EmergencyContactInline(admin.TabularInline):
     model = EmergencyContact
-    fields = ("group", "name", "number", "order")
+    fields = ("group", "name", "number", "whatsapp", "order")
     extra = 1
     verbose_name = "número de esta emergencia"
     verbose_name_plural = "números de esta emergencia (los generales se cargan en Números de emergencia)"
@@ -98,7 +98,7 @@ class EmergencyAdmin(LeafletGeoAdmin):
 
 
 class EmergencyContactAdmin(admin.ModelAdmin):
-    list_display = ("number", "name", "emergency", "group", "order")
+    list_display = ("number", "name", "whatsapp", "emergency", "group", "order")
     list_filter = (("emergency", admin.EmptyFieldListFilter), "emergency")
     search_fields = ("name", "number", "group")
 
