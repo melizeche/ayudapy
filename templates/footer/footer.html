@@ -13,14 +13,6 @@
         </div>
 
         <div class="column is-three-fifth">
-            <div class="columns is-mobile is-centered">
-                <figure class="image">
-                    <a href="https://undiaparadar.org.py">
-                        <!-- <h6 class="is-full subtitle is-6 has-text-centered is-marginless">Apoya</h6> -->
-                        <img class="is-rounded" src="{% static "img/giving/giving_horizontal.png" %}">
-                    </a>
-                </figure>
-            </div>
             <div class="columns  is-mobile is-centered">
                 {% if user.is_authenticated %}
                 <p>Usuario: <b>{{ user.get_username }}</b><br>

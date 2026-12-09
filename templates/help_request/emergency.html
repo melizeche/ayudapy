@@ -40,6 +40,53 @@
 </div>
 {% endif %}
 
+{% if not total %}
+<div class="notification is-warning center is-size-5">
+  Todavía no hay pedidos de ayuda en esta emergencia, volvé en un rato
+</div>
+{% endif %}
+
+<div class="columns is-centered">
+  <div class="column is-6">
+    <div class="row">
+      {% leaflet_map "main" callback="main_map_init" %}
+    </div>
+    <div class="buttons is-centered" style="margin-top: 1em;">
+      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
+      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
+    </div>
+  </div>
+  <div class="column is-6">
+    <div class="panel is-danger">
+      <p class="panel-heading">
+        Pedidos de ayuda
+      </p>
+      <div style="overflow-y:auto;max-height:75vh;padding:15px;">
+        {% for pedido in list_paginated %}
+          <div class="media">
+            <a href="/pedidos/{{pedido.id}}?emergencia={{ emergency.slug }}" class="has-text-grey-dark" title="{{pedido.added}}">
+              <div class="media-content">
+                <div class="content">
+                  <p>
+                    <i class="fas fa-people-carry" aria-hidden="true"></i>
+                    <strong style="color:#363636;">#{{pedido.id}} | {{pedido.name}}</strong>
+                    <small>{{pedido.added|naturaltime}}</small>
+                    <br>
+                    {{pedido.title}}
+                  </p>
+                </div>
+              </div>
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if list_paginated.paginator.num_pages > 1 %}
+      {% include "includes/nav_paginator_controls.html" %}
+    {% endif %}
+  </div>
+</div>
+
 <div class="columns is-centered">
   {% if general_contacts %}
   <div class="column is-6">
@@ -72,53 +119,6 @@
       </ul>
     </div>
     {% endfor %}
-    <div class="buttons is-centered">
-      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
-      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
-    </div>
-  </div>
-</div>
-
-{% if not total %}
-<div class="notification is-warning center is-size-5">
-  Todavía no hay pedidos de ayuda en esta emergencia, volvé en un rato
-</div>
-{% endif %}
-
-<div class="columns is-centered">
-  <div class="column is-6">
-    <div class="row">
-      {% leaflet_map "main" callback="main_map_init" %}
-    </div>
-  </div>
-  <div class="column is-6">
-    <div class="panel is-danger">
-      <p class="panel-heading">
-        Pedidos de ayuda
-      </p>
-      <div style="overflow-y:auto;max-height:75vh;padding:15px;">
-        {% for pedido in list_paginated %}
-          <div class="media">
-            <a href="/pedidos/{{pedido.id}}?emergencia={{ emergency.slug }}" class="has-text-grey-dark" title="{{pedido.added}}">
-              <div class="media-content">
-                <div class="content">
-                  <p>
-                    <i class="fas fa-people-carry" aria-hidden="true"></i>
-                    <strong style="color:#363636;">#{{pedido.id}} | {{pedido.name}}</strong>
-                    <small>{{pedido.added|naturaltime}}</small>
-                    <br>
-                    {{pedido.title}}
-                  </p>
-                </div>
-              </div>
-            </a>
-          </div>
-        {% endfor %}
-      </div>
-    </div>
-    {% if list_paginated.paginator.num_pages > 1 %}
-      {% include "includes/nav_paginator_controls.html" %}
-    {% endif %}
   </div>
 </div>
 
