@@ -75,6 +75,17 @@ def request_form(request):
     return render(request, "help_request/create.html", context)
 
 
+def emergency_from_link(request):
+    """The emergency page a visitor came from (``?emergencia=<slug>``), for the breadcrumb."""
+    slug = request.GET.get("emergencia")
+    if not slug:
+        return None
+    emergency = Emergency.objects.filter(slug=slug).first()
+    if emergency is None or not (emergency.active or request.user.is_staff):
+        return None
+    return emergency
+
+
 def view_request(request, id):
     help_request = get_object_or_404(HelpRequest, pk=id)
     active_requests = []
@@ -94,6 +105,7 @@ def view_request(request, id):
                     + ',+te+escribo+por+el+pedido+que+hiciste:+'+quote_plus(help_request.title)
                     + '+https:'+'/'+'/'+'ayudapy.org/pedidos/'+help_request.id.__str__(),
         "active_requests": active_requests,
+        "emergency": emergency_from_link(request),
     }
     if request.POST:
         if request.POST['vote']:

@@ -282,3 +282,52 @@ class EmergencyAdminTests(CleanSlateMixin, TestCase):
         emergency = Emergency.objects.get(slug="crecida")
         self.assertEqual(["Pilar"], emergency.city_codes())
         self.assertEqual(["0786 230 000"], [c.number for c in emergency.contacts.all()])
+
+
+class RequestBreadcrumbTests(CleanSlateMixin, GeocodedTestCase):
+    """A request opened from an emergency page leads back to it."""
+
+    def setUp(self):
+        super().setUp()
+        self.emergency = make_emergency(start=START.replace(year=2000))
+        self.help_request = make_help_request()
+
+    def get_request_page(self, query=""):
+        return self.client.get(f"/pedidos/{self.help_request.pk}{query}")
+
+    def test_the_emergency_page_links_requests_with_the_emergency(self):
+        response = self.client.get(self.emergency.get_absolute_url())
+
+        self.assertContains(response, f'href="/pedidos/{self.help_request.pk}?emergencia=temporal"')
+        self.assertContains(response, "var fromEmergency = '?emergencia=temporal';")
+
+    def test_coming_from_an_emergency_the_breadcrumb_leads_back_to_it(self):
+        response = self.get_request_page("?emergencia=temporal")
+
+        self.assertEqual(200, response.status_code)
+        self.assertContains(response, '<li><a href="/emergencia/temporal">Temporal en Asunción</a></li>')
+        self.assertNotContains(response, '<li><a href="/pedidos">')
+
+    def test_otherwise_the_breadcrumb_is_the_usual_one(self):
+        response = self.get_request_page()
+
+        self.assertNotContains(response, 'href="/emergencia/temporal"')
+        self.assertContains(response, '<li><a href="/pedidos">')
+
+    def test_an_unknown_emergency_is_ignored(self):
+        response = self.get_request_page("?emergencia=no-existe")
+
+        self.assertEqual(200, response.status_code)
+        self.assertIsNone(response.context["emergency"])
+
+    def test_an_inactive_emergency_is_ignored(self):
+        Emergency.objects.filter(pk=self.emergency.pk).update(active=False)
+
+        self.assertIsNone(self.get_request_page("?emergencia=temporal").context["emergency"])
+
+    def test_shared_links_leave_the_emergency_out(self):
+        response = self.get_request_page("?emergencia=temporal")
+
+        self.assertContains(response, f'content="http://testserver/pedidos/{self.help_request.pk}"')
+        self.assertContains(response, f"sharer.php?u=http://testserver/pedidos/{self.help_request.pk}\"")
+        self.assertNotContains(response, "?emergencia")

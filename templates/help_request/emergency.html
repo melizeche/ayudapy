@@ -99,7 +99,7 @@
       <div style="overflow-y:auto;max-height:75vh;padding:15px;">
         {% for pedido in list_paginated %}
           <div class="media">
-            <a href="/pedidos/{{pedido.id}}" class="has-text-grey-dark" title="{{pedido.added}}">
+            <a href="/pedidos/{{pedido.id}}?emergencia={{ emergency.slug }}" class="has-text-grey-dark" title="{{pedido.added}}">
               <div class="media-content">
                 <div class="content">
                   <p>
@@ -140,6 +140,8 @@
 
   function main_map_init(map, options) {
     var data = JSON.parse(document.getElementById('emergency-requests').textContent);
+    // Lets the request page lead back here in its breadcrumb.
+    var fromEmergency = '?emergencia={{ emergency.slug|escapejs }}';
     var area = JSON.parse(document.getElementById('emergency-area').textContent);
 
     map.setMaxZoom(17);
@@ -154,9 +156,10 @@
     var markers = L.geoJSON(data, {
       onEachFeature: function (feature, layer) {
         var pk = escapeHTML(feature.properties.pk);
-        var popup = '<a class="subtitle" href="/pedidos/' + pk + '"><h1>Pedido #' + pk +
+        var url = '/pedidos/' + pk + fromEmergency;
+        var popup = '<a class="subtitle" href="' + url + '"><h1>Pedido #' + pk +
           '</h1></a><p class="has-text-weight-bold">Nombre: ' + escapeHTML(feature.properties.name) + '</p><p>' + escapeHTML(feature.properties.title) + '</p>' +
-          '<a class="is-size-6" href="/pedidos/' + pk + '">Ver Pedido</a>';
+          '<a class="is-size-6" href="' + url + '">Ver Pedido</a>';
         layer.bindPopup(popup);
         markerClusters.addLayer(layer);
       }
