@@ -1,4 +1,4 @@
-{% with url=request.build_absolute_uri text=""|add:name|add:" necesita de tu ayuda" %}
+{% with url=request.scheme|add:"://"|add:request.get_host|add:request.path text=""|add:name|add:" necesita de tu ayuda" %}
     <div class="field is-grouped">
         <p class="control">
             <a href="whatsapp://send?text={{text}} {{url}}" data-action="share/whatsapp/share"  target="_blank">
@@ -10,7 +10,7 @@
             </a>
         </p>
         <p class="control">
-            <a href="https://www.facebook.com/sharer/sharer.php?u={{request.build_absolute_uri}}" target="_blank">
+            <a href="https://www.facebook.com/sharer/sharer.php?u={{url}}" target="_blank">
             <button class="button is-medium">
                 <span class="icon is-small">
                 <i class="fab fa-facebook has-text-link"></i>
