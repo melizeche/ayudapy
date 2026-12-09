@@ -51,6 +51,10 @@
     <div class="row">
       {% leaflet_map "main" callback="main_map_init" %}
     </div>
+    <div class="buttons is-centered" style="margin-top: 1em;">
+      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
+      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
+    </div>
   </div>
   <div class="column is-6">
     <div class="panel is-danger">
@@ -115,10 +119,6 @@
       </ul>
     </div>
     {% endfor %}
-    <div class="buttons is-centered">
-      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
-      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
-    </div>
   </div>
 </div>
 
