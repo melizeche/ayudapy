@@ -40,45 +40,6 @@
 </div>
 {% endif %}
 
-<div class="columns is-centered">
-  {% if general_contacts %}
-  <div class="column is-6">
-    <div class="notification is-danger">
-      <p class="title is-5">Números de emergencia</p>
-      <p class="is-size-7" style="margin-bottom: .75em;">Si hay riesgo para la vida, llamá primero a emergencias.</p>
-      <ul>
-        {% for contact in general_contacts %}
-        <li style="margin-bottom: .4em;">
-          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
-          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </div>
-  </div>
-  {% endif %}
-  <div class="column is-6">
-    {% regroup contacts by group as contact_groups %}
-    {% for contact_group in contact_groups %}
-    <div class="notification is-warning">
-      {% if contact_group.grouper %}<p class="title is-5">{{ contact_group.grouper }}</p>{% endif %}
-      <ul>
-        {% for contact in contact_group.list %}
-        <li style="margin-bottom: .4em;">
-          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
-          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </div>
-    {% endfor %}
-    <div class="buttons is-centered">
-      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
-      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
-    </div>
-  </div>
-</div>
-
 {% if not total %}
 <div class="notification is-warning center is-size-5">
   Todavía no hay pedidos de ayuda en esta emergencia, volvé en un rato
@@ -119,6 +80,45 @@
     {% if list_paginated.paginator.num_pages > 1 %}
       {% include "includes/nav_paginator_controls.html" %}
     {% endif %}
+  </div>
+</div>
+
+<div class="columns is-centered">
+  {% if general_contacts %}
+  <div class="column is-6">
+    <div class="notification is-danger">
+      <p class="title is-5">Números de emergencia</p>
+      <p class="is-size-7" style="margin-bottom: .75em;">Si hay riesgo para la vida, llamá primero a emergencias.</p>
+      <ul>
+        {% for contact in general_contacts %}
+        <li style="margin-bottom: .4em;">
+          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+  <div class="column is-6">
+    {% regroup contacts by group as contact_groups %}
+    {% for contact_group in contact_groups %}
+    <div class="notification is-warning">
+      {% if contact_group.grouper %}<p class="title is-5">{{ contact_group.grouper }}</p>{% endif %}
+      <ul>
+        {% for contact in contact_group.list %}
+        <li style="margin-bottom: .4em;">
+          <a href="{{ contact.link }}"{% if contact.whatsapp %} target="_blank" rel="noopener"{% endif %} style="text-decoration: none;"><strong class="is-size-5">{% if contact.whatsapp %}💬{% else %}📞{% endif %} {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}{% if contact.whatsapp %} (solo WhatsApp){% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+    <div class="buttons is-centered">
+      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
+      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
+    </div>
   </div>
 </div>
 
