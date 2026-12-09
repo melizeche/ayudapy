@@ -30,7 +30,7 @@ urlpatterns = [
     path('pedidos/<int:id>', core_views.view_request, name='pedidos-detail'),
     path('pedidos_ciudad/<slug:city>', core_views.list_by_city, name='pedidos-by-city'),
     path('pedidos', core_views.list_requests),
-    path('temporal-asuncion', core_views.storm_asuncion, name='temporal-asuncion'),
+    path('emergencia/<slug:slug>', core_views.view_emergency, name='emergency-detail'),
     # donations
     path('ceder', org_views.donation_form, name="donation-form"),
     path('donar', RestrictedView.as_view()),

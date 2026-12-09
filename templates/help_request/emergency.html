@@ -2,9 +2,9 @@
 {% load leaflet_tags %}
 {% load humanize %}
 
-{% block title %}Temporal en Asunción | AyudaPy{% endblock %}
-{% block fb-title %}Temporal en Asunción | AyudaPy{% endblock %}
-{% block fb-description %}Pedidos de ayuda de las personas afectadas por el temporal en Asunción y números de emergencia{% endblock %}
+{% block title %}{{ emergency.name }} | AyudaPy{% endblock %}
+{% block fb-title %}{{ emergency.name }} | AyudaPy{% endblock %}
+{% block fb-description %}Pedidos de ayuda de las personas afectadas: {{ emergency.name }}{% endblock %}
 
 {% block bread %}
   <nav class="breadcrumb has-arrow-separator" aria-label="breadcrumbs">
@@ -15,26 +15,39 @@
             </span>
             <a href="/">Inicio</a>
         </li>
-        <li class="is-active"><a href="#" aria-current="page">Temporal en Asunción</a></li>
+        <li class="is-active"><a href="#" aria-current="page">{{ emergency.name }}</a></li>
       </ul>
   </nav>
 {% endblock bread %}
 
 {% block content %}
+{% if not emergency.active %}
+<div class="notification is-info center">
+  Vista previa: esta emergencia no está activa, solo la ve el equipo de AyudaPy.
+</div>
+{% endif %}
+
 <div class="title center">
-  Temporal en Asunción
+  {{ emergency.name }}
 </div>
 <div class="subtitle center is-size-6">
-  Pedidos de ayuda en Asunción desde el {{ start|date:"j \d\e F, H:i" }} h ({{ total }} pedido{{ total|pluralize }})
+  Pedidos de ayuda desde el {{ emergency.start|date:"j \d\e F, H:i" }} h{% if emergency.end %} hasta el {{ emergency.end|date:"j \d\e F, H:i" }} h{% endif %}
+  ({{ total }} pedido{{ total|pluralize }})
 </div>
+{% if emergency.description %}
+<div class="content center">
+  <p>{{ emergency.description|linebreaksbr }}</p>
+</div>
+{% endif %}
 
 <div class="columns is-centered">
+  {% if general_contacts %}
   <div class="column is-6">
     <div class="notification is-danger">
       <p class="title is-5">Números de emergencia</p>
       <p class="is-size-7" style="margin-bottom: .75em;">Si hay riesgo para la vida, llamá primero a emergencias.</p>
       <ul>
-        {% for contact in emergency_contacts %}
+        {% for contact in general_contacts %}
         <li style="margin-bottom: .4em;">
           <a href="tel:{{ contact.tel }}" style="text-decoration: none;"><strong class="is-size-5">📞 {{ contact.number }}</strong></a>
           &middot; {{ contact.name }}
@@ -43,11 +56,14 @@
       </ul>
     </div>
   </div>
+  {% endif %}
   <div class="column is-6">
+    {% regroup contacts by group as contact_groups %}
+    {% for contact_group in contact_groups %}
     <div class="notification is-warning">
-      <p class="title is-5">Municipalidad de Asunción</p>
+      {% if contact_group.grouper %}<p class="title is-5">{{ contact_group.grouper }}</p>{% endif %}
       <ul>
-        {% for contact in municipality_contacts %}
+        {% for contact in contact_group.list %}
         <li style="margin-bottom: .4em;">
           <a href="tel:{{ contact.tel }}" style="text-decoration: none;"><strong class="is-size-5">📞 {{ contact.number }}</strong></a>
           &middot; {{ contact.name }}
@@ -55,6 +71,7 @@
         {% endfor %}
       </ul>
     </div>
+    {% endfor %}
     <div class="buttons is-centered">
       <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
       <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
@@ -64,7 +81,7 @@
 
 {% if not total %}
 <div class="notification is-warning center is-size-5">
-  Todavía no hay pedidos de ayuda en Asunción desde el temporal, volvé en un rato
+  Todavía no hay pedidos de ayuda en esta emergencia, volvé en un rato
 </div>
 {% endif %}
 
@@ -77,7 +94,7 @@
   <div class="column is-6">
     <div class="panel is-danger">
       <p class="panel-heading">
-        Pedidos de ayuda desde el temporal
+        Pedidos de ayuda
       </p>
       <div style="overflow-y:auto;max-height:75vh;padding:15px;">
         {% for pedido in list_paginated %}
@@ -105,8 +122,8 @@
   </div>
 </div>
 
-{{ geojson|json_script:"storm-requests" }}
-{{ map_center|json_script:"storm-map-center" }}
+{{ geojson|json_script:"emergency-requests" }}
+{{ area|json_script:"emergency-area" }}
 <script type="text/javascript">
   /**
    * Escape text typed by anyone (names and titles) before putting it in
@@ -122,10 +139,9 @@
   }
 
   function main_map_init(map, options) {
-    var data = JSON.parse(document.getElementById('storm-requests').textContent);
-    var center = JSON.parse(document.getElementById('storm-map-center').textContent);
+    var data = JSON.parse(document.getElementById('emergency-requests').textContent);
+    var area = JSON.parse(document.getElementById('emergency-area').textContent);
 
-    map.setView(center, {{ map_zoom }});
     map.setMaxZoom(17);
     map.addControl(new L.Control.Fullscreen({
       title: {
@@ -135,7 +151,7 @@
     }));
 
     var markerClusters = L.markerClusterGroup();
-    L.geoJSON(data, {
+    var markers = L.geoJSON(data, {
       onEachFeature: function (feature, layer) {
         var pk = escapeHTML(feature.properties.pk);
         var popup = '<a class="subtitle" href="/pedidos/' + pk + '"><h1>Pedido #' + pk +
@@ -146,6 +162,17 @@
       }
     });
     map.addLayer(markerClusters);
+
+    // Open on the area of the emergency; without one, on its requests.
+    if (area) {
+      var areaLayer = L.geoJSON(area, {
+        interactive: false,
+        style: { color: '#e0393e', weight: 2, fillOpacity: 0.05 }
+      }).addTo(map);
+      map.fitBounds(areaLayer.getBounds());
+    } else if (data.features.length) {
+      map.fitBounds(markers.getBounds(), { padding: [50, 50], maxZoom: 15 });
+    }
   }
 </script>
 {% endblock %}

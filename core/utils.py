@@ -10,6 +10,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 logger = logging.getLogger(__name__)
 
+
+def city_to_code(city: str) -> str:
+    """The ``city_code`` stored for a city name: "San Lorenzo" -> "San_Lorenzo"."""
+    from unidecode import unidecode
+
+    return unidecode(city).replace(" ", "_")
+
 if "core" in os.getcwd():
     FONT_PATH = "../static/fonts/Roboto-Regular.ttf"
 else:

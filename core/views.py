@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.serializers import serialize
+from django.http import Http404
 from django.shortcuts import (
     redirect,
     render,
@@ -13,16 +14,16 @@ import json
 import datetime
 import base64
 
-from . import emergency
 from .api import StatsSummaryView
 from .forms import HelpRequestForm
-from .models import HelpRequest, HelpRequestOwner, FrequentAskedQuestion
+from .models import Emergency, EmergencyContact, HelpRequest, HelpRequestOwner, FrequentAskedQuestion
 from .serializers import HelpRequestGeoJSONSerializer
 from .utils import text_to_image, image_to_base64
 
 
 def home(request):
-    return render(request, "home.html")
+    context = {"emergencies": Emergency.objects.filter(active=True)}
+    return render(request, "home.html", context)
 
 
 def set_owner_and_update_values(request, new_help_request):
@@ -180,14 +181,16 @@ def list_by_city(request, city):
     context = {"list_help": list_help_requests, "city": city, "list_paginated": list_paginated}
     return render(request, "help_request/list_by_city.html", context)
 
-def storm_asuncion(request):
-    """Requests made in Asunción since the night of the storm, with emergency numbers."""
-    start = emergency.start()
-    help_requests = (
-        HelpRequest.objects.filter(emergency.area_filter(), active=True, resolved=False, added__gte=start)
-        .order_by("-added")
-    )
+def view_emergency(request, slug):
+    """The page of one emergency: its help requests on a map and in a list, and phone numbers.
 
+    Staff can preview an emergency before activating it.
+    """
+    emergency = get_object_or_404(Emergency, slug=slug)
+    if not emergency.active and not request.user.is_staff:
+        raise Http404
+
+    help_requests = emergency.help_requests()
     paginator = Paginator(help_requests, 25)
     page = request.GET.get('page', 1)
     try:
@@ -198,16 +201,15 @@ def storm_asuncion(request):
         list_paginated = paginator.page(paginator.num_pages)
 
     context = {
+        "emergency": emergency,
         "list_paginated": list_paginated,
         "total": paginator.count,
-        "start": start,
         "geojson": HelpRequestGeoJSONSerializer(help_requests, many=True).data,
-        "map_center": list(emergency.MAP_CENTER),
-        "map_zoom": emergency.MAP_ZOOM,
-        "emergency_contacts": emergency.EMERGENCY_CONTACTS,
-        "municipality_contacts": emergency.MUNICIPALITY_CONTACTS,
+        "area": json.loads(emergency.area.geojson) if emergency.area else None,
+        "general_contacts": EmergencyContact.objects.filter(emergency__isnull=True).order_by("order", "pk"),
+        "contacts": emergency.contacts.all(),
     }
-    return render(request, "help_request/storm_asuncion.html", context)
+    return render(request, "help_request/emergency.html", context)
 
 
 @login_required

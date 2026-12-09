@@ -129,9 +129,6 @@ USE_I18N = True
 
 USE_TZ = True
 
-# Start of the Asunción storm emergency (ISO 8601, local time), see core/emergency.py
-EMERGENCY_START = env('EMERGENCY_START', default='')
-
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/2.2/howto/static-files/
