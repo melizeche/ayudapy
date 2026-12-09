@@ -1,5 +1,6 @@
 """Tests for the ``core`` views (public site pages)."""
 import base64
+import datetime
 import json
 from unittest import mock
 
@@ -7,8 +8,9 @@ from django.contrib.auth.models import User as AuthUser
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from core.emergency import ASUNCION_TZ
 from core.models import Category, FrequentAskedQuestion, HelpRequest, HelpRequestOwner, User
-from core.tests.helpers import GeocodedTestCase, make_help_request
+from core.tests.helpers import ASUNCION, ENCARNACION, GeocodedTestCase, make_help_request
 from core.tests.test_forms import form_data
 
 VOTE_COOKIE = "votectrl"
@@ -348,3 +350,91 @@ class HelpRequestOwnershipTests(GeocodedTestCase):
         self.assertEqual(302, response.status_code)
         self.assertEqual(1, HelpRequest.objects.count())
         self.assertEqual(0, HelpRequestOwner.objects.count())
+
+
+@override_settings(EMERGENCY_START="2026-12-08T18:00")
+class StormAsuncionViewTests(GeocodedTestCase):
+    url = "/temporal-asuncion"
+
+    def make_request_added_at(self, added, **kwargs):
+        help_request = make_help_request(**kwargs)
+        HelpRequest.objects.filter(pk=help_request.pk).update(added=added)
+        return help_request
+
+    def listed_ids(self, response):
+        return [r.pk for r in response.context["list_paginated"]]
+
+    def test_the_home_page_links_to_it(self):
+        self.assertContains(self.client.get(reverse("home")), f'href="{self.url}"')
+
+    def test_lists_requests_in_asuncion_since_the_storm(self):
+        after = self.make_request_added_at(datetime.datetime(2026, 12, 8, 22, 0, tzinfo=ASUNCION_TZ))
+        self.make_request_added_at(datetime.datetime(2026, 12, 8, 17, 59, tzinfo=ASUNCION_TZ))
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(200, response.status_code)
+        self.assertTemplateUsed(response, "help_request/storm_asuncion.html")
+        self.assertEqual([after.pk], self.listed_ids(response))
+        self.assertEqual(1, response.context["total"])
+
+    def test_leaves_out_requests_from_other_cities(self):
+        self.use_geocoder({"city": "Encarnación"})
+        make_help_request(location=ENCARNACION)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual([], self.listed_ids(response))
+        self.assertContains(response, "Todavía no hay pedidos")
+
+    def test_includes_requests_in_asuncion_the_geocoder_could_not_name(self):
+        self.use_geocoder(reverse_side_effect=RuntimeError("Nominatim caído"))
+        help_request = make_help_request(location=ASUNCION)
+
+        self.assertEqual([help_request.pk], self.listed_ids(self.client.get(self.url)))
+
+    def test_leaves_out_resolved_and_inactive_requests(self):
+        resolved = make_help_request()
+        inactive = make_help_request()
+        HelpRequest.objects.filter(pk=resolved.pk).update(resolved=True)
+        HelpRequest.objects.filter(pk=inactive.pk).update(active=False)
+
+        self.assertEqual([], self.listed_ids(self.client.get(self.url)))
+
+    def test_newest_requests_come_first(self):
+        older = make_help_request()
+        newer = make_help_request()
+
+        self.assertEqual([newer.pk, older.pk], self.listed_ids(self.client.get(self.url)))
+
+    def test_the_map_gets_the_same_requests(self):
+        help_request = make_help_request()
+
+        response = self.client.get(self.url)
+
+        features = response.context["geojson"]["features"]
+        self.assertEqual([help_request.pk], [f["properties"]["pk"] for f in features])
+        self.assertContains(response, 'id="storm-requests"')
+
+    def test_shows_the_emergency_and_municipality_numbers(self):
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'href="tel:911"')
+        self.assertContains(response, 'href="tel:132"')
+        self.assertContains(response, "Municipalidad de Asunción")
+
+    def test_names_typed_by_people_are_escaped_in_the_map_data(self):
+        make_help_request(name="</script><script>alert(1)</script>")
+
+        response = self.client.get(self.url)
+
+        self.assertNotContains(response, "</script><script>alert(1)")
+
+    @override_settings(EMERGENCY_START="2026-12-09T06:00:00-03:00")
+    def test_the_start_can_be_set_from_the_environment(self):
+        self.make_request_added_at(datetime.datetime(2026, 12, 8, 22, 0, tzinfo=ASUNCION_TZ))
+
+        response = self.client.get(self.url)
+
+        self.assertEqual([], self.listed_ids(response))
+        self.assertEqual(datetime.datetime(2026, 12, 9, 9, 0, tzinfo=datetime.timezone.utc), response.context["start"])

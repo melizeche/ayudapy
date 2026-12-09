@@ -1,0 +1,151 @@
+{% extends 'base.html' %}
+{% load leaflet_tags %}
+{% load humanize %}
+
+{% block title %}Temporal en Asunción | AyudaPy{% endblock %}
+{% block fb-title %}Temporal en Asunción | AyudaPy{% endblock %}
+{% block fb-description %}Pedidos de ayuda de las personas afectadas por el temporal en Asunción y números de emergencia{% endblock %}
+
+{% block bread %}
+  <nav class="breadcrumb has-arrow-separator" aria-label="breadcrumbs">
+    <ul>
+        <li>
+            <span class="icon is-small">
+            <i class="fas fa-home" aria-hidden="true"></i>
+            </span>
+            <a href="/">Inicio</a>
+        </li>
+        <li class="is-active"><a href="#" aria-current="page">Temporal en Asunción</a></li>
+      </ul>
+  </nav>
+{% endblock bread %}
+
+{% block content %}
+<div class="title center">
+  Temporal en Asunción
+</div>
+<div class="subtitle center is-size-6">
+  Pedidos de ayuda en Asunción desde el {{ start|date:"j \d\e F, H:i" }} h ({{ total }} pedido{{ total|pluralize }})
+</div>
+
+<div class="columns is-centered">
+  <div class="column is-6">
+    <div class="notification is-danger">
+      <p class="title is-5">Números de emergencia</p>
+      <p class="is-size-7" style="margin-bottom: .75em;">Si hay riesgo para la vida, llamá primero a emergencias.</p>
+      <ul>
+        {% for contact in emergency_contacts %}
+        <li style="margin-bottom: .4em;">
+          <a href="tel:{{ contact.tel }}" style="text-decoration: none;"><strong class="is-size-5">📞 {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  <div class="column is-6">
+    <div class="notification is-warning">
+      <p class="title is-5">Municipalidad de Asunción</p>
+      <ul>
+        {% for contact in municipality_contacts %}
+        <li style="margin-bottom: .4em;">
+          <a href="tel:{{ contact.tel }}" style="text-decoration: none;"><strong class="is-size-5">📞 {{ contact.number }}</strong></a>
+          &middot; {{ contact.name }}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="buttons is-centered">
+      <a href="/solicitar" class="button is-medium" style="background-color: #ffb852; color: white;">Necesito ayuda</a>
+      <a href="/dar" class="button is-medium" style="background-color: #4cd36f; color: white;">Quiero ayudar</a>
+    </div>
+  </div>
+</div>
+
+{% if not total %}
+<div class="notification is-warning center is-size-5">
+  Todavía no hay pedidos de ayuda en Asunción desde el temporal, volvé en un rato
+</div>
+{% endif %}
+
+<div class="columns is-centered">
+  <div class="column is-6">
+    <div class="row">
+      {% leaflet_map "main" callback="main_map_init" %}
+    </div>
+  </div>
+  <div class="column is-6">
+    <div class="panel is-danger">
+      <p class="panel-heading">
+        Pedidos de ayuda desde el temporal
+      </p>
+      <div style="overflow-y:auto;max-height:75vh;padding:15px;">
+        {% for pedido in list_paginated %}
+          <div class="media">
+            <a href="/pedidos/{{pedido.id}}" class="has-text-grey-dark" title="{{pedido.added}}">
+              <div class="media-content">
+                <div class="content">
+                  <p>
+                    <i class="fas fa-people-carry" aria-hidden="true"></i>
+                    <strong style="color:#363636;">#{{pedido.id}} | {{pedido.name}}</strong>
+                    <small>{{pedido.added|naturaltime}}</small>
+                    <br>
+                    {{pedido.title}}
+                  </p>
+                </div>
+              </div>
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if list_paginated.paginator.num_pages > 1 %}
+      {% include "includes/nav_paginator_controls.html" %}
+    {% endif %}
+  </div>
+</div>
+
+{{ geojson|json_script:"storm-requests" }}
+{{ map_center|json_script:"storm-map-center" }}
+<script type="text/javascript">
+  /**
+   * Escape text typed by anyone (names and titles) before putting it in
+   * popup HTML, so it is shown as text and never run.
+   */
+  function escapeHTML(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function main_map_init(map, options) {
+    var data = JSON.parse(document.getElementById('storm-requests').textContent);
+    var center = JSON.parse(document.getElementById('storm-map-center').textContent);
+
+    map.setView(center, {{ map_zoom }});
+    map.setMaxZoom(17);
+    map.addControl(new L.Control.Fullscreen({
+      title: {
+        'false': 'Ver en Pantalla Completa',
+        'true': 'Salir de Pantalla Completa',
+      }
+    }));
+
+    var markerClusters = L.markerClusterGroup();
+    L.geoJSON(data, {
+      onEachFeature: function (feature, layer) {
+        var pk = escapeHTML(feature.properties.pk);
+        var popup = '<a class="subtitle" href="/pedidos/' + pk + '"><h1>Pedido #' + pk +
+          '</h1></a><p class="has-text-weight-bold">Nombre: ' + escapeHTML(feature.properties.name) + '</p><p>' + escapeHTML(feature.properties.title) + '</p>' +
+          '<a class="is-size-6" href="/pedidos/' + pk + '">Ver Pedido</a>';
+        layer.bindPopup(popup);
+        markerClusters.addLayer(layer);
+      }
+    });
+    map.addLayer(markerClusters);
+  }
+</script>
+{% endblock %}

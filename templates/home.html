@@ -3,6 +3,16 @@
 
 {% block content %}
 <div class="is-fullhd">
+    <div class="columns is-centered">
+        <div class="column is-6">
+            <a href="{% url 'temporal-asuncion' %}">
+                <article class="tile is-child notification has-text-centered" style="background-color: #e0393e; color: white;">
+                    <p class="title is-4"><span aria-hidden="true">⚠️</span> Temporal en Asunción</p>
+                    <p class="subtitle is-size-7">Pedidos de ayuda de las personas afectadas y números de emergencia</p>
+                </article>
+            </a>
+        </div>
+    </div>
     {% if not perms.org.add_donationcenter %}
     <div class="columns is-centered">
         <div class="column is-3">
