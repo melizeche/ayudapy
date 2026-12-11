@@ -1,0 +1,113 @@
+name: Deploy to production
+
+# Runs the deploy script that already lives on the production VPS (it backs up,
+# pulls master and does the rest), over SSH. Manual only: Actions tab →
+# "Deploy to production" → "Run workflow", also from the GitHub mobile app.
+# Setup (secrets, SSH key, environment): docs/deploy.md
+on:
+  workflow_dispatch:
+    inputs:
+      skip_test_check:
+        description: "Deploy even if the tests did not pass on master"
+        type: boolean
+        default: false
+
+# Never two deploys at once; a second one waits for the first to finish.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Its secrets, required reviewers and allowed branches are set in
+    # Settings → Environments → production.
+    environment: production
+
+    steps:
+      # The script on the server deploys whatever master is at, so check that
+      # commit (not the one this workflow was started from).
+      - name: Check that the tests passed on master
+        if: ${{ !inputs.skip_test_check }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(gh api "repos/$REPO/commits/master" --jq .sha)
+          echo "master is at $sha"
+          echo "### Deploying master at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+
+          runs=$(gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name | startswith("test ("))]')
+          echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion // "")"'
+
+          if [ "$(echo "$runs" | jq length)" -eq 0 ]; then
+            echo "::error::No test results for master ($sha). Run them or deploy with 'skip_test_check'."
+            exit 1
+          fi
+          if echo "$runs" | jq -e 'any(.status != "completed")' >/dev/null; then
+            echo "::error::The tests are still running on master ($sha). Try again when they finish."
+            exit 1
+          fi
+          if echo "$runs" | jq -e 'any(.conclusion != "success")' >/dev/null; then
+            echo "::error::The tests failed on master ($sha). Fix them or deploy with 'skip_test_check'."
+            exit 1
+          fi
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::Missing secret DEPLOY_SSH_KEY or DEPLOY_SSH_KNOWN_HOSTS (see docs/deploy.md)"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host key: the connection fails if the server is not the real one.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Run the deploy script on the server
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          COMMAND: ${{ vars.DEPLOY_COMMAND }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$SSH_USER" ] || [ -z "$COMMAND" ]; then
+            echo "::error::Missing secret DEPLOY_HOST / DEPLOY_USER or variable DEPLOY_COMMAND (see docs/deploy.md)"
+            exit 1
+          fi
+          # A login shell, so the script sees the same PATH as when run by hand.
+          # The script's exit code is the step's: if it fails, the run fails.
+          ssh -i ~/.ssh/deploy_key -p "$PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 \
+            "$SSH_USER@$HOST" "bash -lc $(printf '%q' "$COMMAND")"
+
+      - name: Check that the site answers
+        if: ${{ vars.DEPLOY_HEALTHCHECK_URL != '' }}
+        env:
+          URL: ${{ vars.DEPLOY_HEALTHCHECK_URL }}
+        run: |
+          # A few tries: the app server can take a moment to come back up.
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$URL" || true)
+            echo "Try $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::$URL did not answer 200 after the deploy"
+          exit 1
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
