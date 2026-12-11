@@ -1,36 +1,88 @@
+"""Telegram digest of new help requests.
+
+Instead of one message per request, ``send_digest()`` sends a single message
+with every request not announced yet. Cron runs it every half hour through
+``./manage.py send_telegram_digest``.
+"""
 import logging
-from threading import Thread
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.urls import reverse
+from django.utils import timezone
+
+from core.models import HelpRequest
 
 logger = logging.getLogger(__name__)
 
 SITE_URL = "https://ayudapy.org"
-TIMEOUT = 3
+TIMEOUT = 10
+# Telegram refuses messages over 4096 characters
+MAX_LENGTH = 4096
+MAX_LISTED = 20
 
 
-def notify_new_help_request(help_request):
-    """Announce a new request in the Telegram chat, if one is configured.
+class TelegramError(Exception):
+    pass
 
-    The message is sent from a thread, so the caller does not wait for Telegram.
+
+def telegram_configured():
+    return bool(settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_CHAT_ID)
+
+
+def send_digest():
+    """Announce the active requests not announced yet, in one message.
+
+    Every pending request is marked as handled once the message is sent,
+    including those no longer active or already resolved, which are left out
+    of the message. If Telegram fails, nothing is marked and the next run tries
+    again. Returns how many requests the message announced.
     """
-    if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
-        return
+    if not telegram_configured():
+        return 0
 
-    lines = [f"🆘 Nuevo pedido: {help_request.title}"]
-    if help_request.city:
-        lines.append(f"📍 {help_request.city}")
-    lines.append(SITE_URL + reverse("pedidos-detail", args=[help_request.pk]))
+    with transaction.atomic():
+        # skip_locked: a run that overlaps this one leaves these requests to it
+        pending = list(
+            HelpRequest.objects.select_for_update(skip_locked=True)
+            .filter(notified_at__isnull=True)
+            .order_by("pk")
+            .only("pk", "title", "city", "active", "resolved")
+        )
+        to_announce = [r for r in pending if r.active and not r.resolved]
+        if to_announce:
+            send_message(settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_CHAT_ID, digest_text(to_announce))
+        if pending:
+            HelpRequest.objects.filter(pk__in=[r.pk for r in pending]).update(notified_at=timezone.now())
+    return len(to_announce)
 
-    Thread(
-        target=send_message,
-        args=(settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_CHAT_ID, "\n".join(lines), help_request.pk),
-    ).start()
+
+def digest_text(help_requests):
+    total = len(help_requests)
+    header = f"🆘 {total} pedido nuevo" if total == 1 else f"🆘 {total} pedidos nuevos"
+    text = header
+    listed = 0
+    for help_request in help_requests[:MAX_LISTED]:
+        entry = "\n\n• " + help_request.title
+        if help_request.city:
+            entry += f" (📍 {help_request.city})"
+        entry += "\n" + SITE_URL + reverse("pedidos-detail", args=[help_request.pk])
+        if len(text) + len(entry) + len(more_text(total - listed)) > MAX_LENGTH:
+            break
+        text += entry
+        listed += 1
+    if listed < total:
+        text += more_text(total - listed)
+    return text
 
 
-def send_message(token, chat_id, text, request_id):
+def more_text(count):
+    return f"\n\n…y {count} más en {SITE_URL}/pedidos"
+
+
+def send_message(token, chat_id, text):
+    """Send ``text`` to the chat. Raises ``TelegramError`` if it is not delivered."""
     try:
         response = requests.post(
             f"https://api.telegram.org/bot{token}/sendMessage",
@@ -39,10 +91,6 @@ def send_message(token, chat_id, text, request_id):
         )
     except requests.RequestException as e:
         # The full error includes the URL, and with it the bot token
-        logger.error(f"Telegram unavailable for request {request_id}: {type(e).__name__}")
-        return
+        raise TelegramError(f"Telegram unavailable: {type(e).__name__}") from None
     if not response.ok:
-        logger.error(
-            f"Telegram rejected the notification of request {request_id}: "
-            f"HTTP {response.status_code} {response.text[:300]}"
-        )
+        raise TelegramError(f"Telegram rejected the message: HTTP {response.status_code} {response.text[:300]}")

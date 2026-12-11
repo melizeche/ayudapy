@@ -108,6 +108,8 @@ class HelpRequest(models.Model):
     resolved = models.BooleanField(default=False, db_index=True)
     active = models.BooleanField(default=True, db_index=True)
     added = models.DateTimeField(_("Added"), auto_now_add=True, null=True, blank=True, db_index=True)
+    # When the Telegram digest handled the request (see core/notifications.py)
+    notified_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
     upvotes = models.IntegerField(default=0, blank=True)
     downvotes = models.IntegerField(default=0, blank=True)
     city = models.CharField(max_length=50, blank=True, default="", editable=False)
