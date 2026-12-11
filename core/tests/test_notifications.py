@@ -4,12 +4,21 @@ from unittest import mock
 
 import requests
 from django.core.management import CommandError, call_command
-from django.test import SimpleTestCase, override_settings
+from django.db import connection
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from core.models import HelpRequest
-from core.notifications import MAX_LENGTH, TelegramError, digest_text, send_digest, send_message
-from core.tests.helpers import GeocodedTestCase, make_help_request
+from core.notifications import (
+    DIGEST_LOCK_ID,
+    MAX_LENGTH,
+    DigestAlreadyRunning,
+    TelegramError,
+    digest_text,
+    send_digest,
+    send_message,
+)
+from core.tests.helpers import GeocodedTestCase, make_help_request, mock_geocoder
 from core.tests.test_forms import form_data
 
 TOKEN = "123:secreto"
@@ -28,6 +37,13 @@ def unsaved_request(**kwargs):
 
 def sent_text(post):
     return post.call_args.kwargs["json"]["text"]
+
+
+def other_connection():
+    """A second database session, like another process would have."""
+    other = connection.copy()
+    other.ensure_connection()
+    return other
 
 
 class SendMessageTests(SimpleTestCase):
@@ -76,6 +92,13 @@ class DigestTextTests(SimpleTestCase):
         self.assertIn("/pedidos/20\n", text)
         self.assertNotIn("/pedidos/21", text)
         self.assertTrue(text.endswith("…y 5 más en https://ayudapy.org/pedidos"))
+
+    def test_no_room_is_kept_for_a_footer_it_will_not_need(self):
+        requests_ = [unsaved_request(pk=pk, title="x" * 158) for pk in range(1, 21)]
+        text = digest_text(requests_)
+        self.assertEqual(20, text.count("• "))
+        self.assertNotIn("más en", text)
+        self.assertLessEqual(len(text), MAX_LENGTH)
 
     def test_stays_within_the_telegram_limit(self):
         text = digest_text([unsaved_request(pk=pk, title="x" * 200, city="y" * 50) for pk in range(1, 21)])
@@ -145,6 +168,37 @@ class SendDigestTests(GeocodedTestCase):
         with mock_post() as post:
             self.assertEqual(1, send_digest())
 
+    def test_a_save_from_an_instance_loaded_before_the_digest_keeps_it_announced(self):
+        help_request = make_help_request()
+        stale = HelpRequest.objects.get(pk=help_request.pk)  # as when someone votes
+        with mock_post():
+            send_digest()
+
+        stale.upvotes += 1
+        stale.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual(1, help_request.upvotes)
+        self.assertIsNotNone(help_request.notified_at)
+        with mock_post() as post:
+            self.assertEqual(0, send_digest())
+        post.assert_not_called()
+
+    def test_a_run_already_in_progress_is_not_repeated(self):
+        make_help_request()
+        other = other_connection()
+        try:
+            with other.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_lock(%s)", [DIGEST_LOCK_ID])
+            with mock_post() as post, self.assertRaises(DigestAlreadyRunning):
+                send_digest()
+            post.assert_not_called()
+        finally:
+            other.close()  # which releases its lock
+
+        with mock_post():
+            self.assertEqual(1, send_digest())
+
     def test_does_nothing_unless_fully_configured(self):
         make_help_request()
         for missing in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
@@ -190,3 +244,30 @@ class SendTelegramDigestCommandTests(GeocodedTestCase):
             call_command("send_telegram_digest", stdout=out)
         post.assert_not_called()
         self.assertIn("nothing sent", out.getvalue())
+
+
+@telegram_configured
+class DigestLockingTests(TransactionTestCase):
+    # Restore the data from migrations, such as the categories, for the tests that run next
+    serialized_rollback = True
+
+    def test_requests_can_be_updated_while_waiting_for_telegram(self):
+        with mock_geocoder({"city": "Asunción"}):
+            help_request = make_help_request()
+        other = other_connection()
+
+        def post_while_another_session_votes(*args, **kwargs):
+            with other.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '1s'")
+                cursor.execute("UPDATE core_helprequest SET upvotes = upvotes + 1 WHERE id = %s", [help_request.pk])
+            return mock.Mock(ok=True)
+
+        try:
+            with mock_post(side_effect=post_while_another_session_votes):
+                self.assertEqual(1, send_digest())
+        finally:
+            other.close()
+
+        help_request.refresh_from_db()
+        self.assertEqual(1, help_request.upvotes)
+        self.assertIsNotNone(help_request.notified_at)

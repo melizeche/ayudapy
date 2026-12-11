@@ -8,7 +8,7 @@ import logging
 
 import requests
 from django.conf import settings
-from django.db import transaction
+from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
 
@@ -23,7 +23,15 @@ MAX_LENGTH = 4096
 MAX_LISTED = 20
 
 
+# Any constant: it only has to differ from other advisory locks on the database
+DIGEST_LOCK_ID = 0x41594450
+
+
 class TelegramError(Exception):
+    pass
+
+
+class DigestAlreadyRunning(Exception):
     pass
 
 
@@ -38,23 +46,35 @@ def send_digest():
     including those no longer active or already resolved, which are left out
     of the message. If Telegram fails, nothing is marked and the next run tries
     again. Returns how many requests the message announced.
+
+    No row is locked while waiting for Telegram, so votes, edits and new
+    requests go on as usual. An advisory lock keeps two runs from sending the
+    same requests; a run that finds it taken raises ``DigestAlreadyRunning``.
     """
     if not telegram_configured():
         return 0
 
-    with transaction.atomic():
-        # skip_locked: a run that overlaps this one leaves these requests to it
-        pending = list(
-            HelpRequest.objects.select_for_update(skip_locked=True)
-            .filter(notified_at__isnull=True)
-            .order_by("pk")
-            .only("pk", "title", "city", "active", "resolved")
-        )
-        to_announce = [r for r in pending if r.active and not r.resolved]
-        if to_announce:
-            send_message(settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_CHAT_ID, digest_text(to_announce))
-        if pending:
-            HelpRequest.objects.filter(pk__in=[r.pk for r in pending]).update(notified_at=timezone.now())
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", [DIGEST_LOCK_ID])
+        if not cursor.fetchone()[0]:
+            raise DigestAlreadyRunning("Another Telegram digest is being sent")
+        try:
+            return _send_pending()
+        finally:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [DIGEST_LOCK_ID])
+
+
+def _send_pending():
+    pending = list(
+        HelpRequest.objects.filter(notified_at__isnull=True)
+        .order_by("pk")
+        .only("pk", "title", "city", "active", "resolved")
+    )
+    to_announce = [r for r in pending if r.active and not r.resolved]
+    if to_announce:
+        send_message(settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_CHAT_ID, digest_text(to_announce))
+    if pending:
+        HelpRequest.objects.filter(pk__in=[r.pk for r in pending]).update(notified_at=timezone.now())
     return len(to_announce)
 
 
@@ -68,7 +88,9 @@ def digest_text(help_requests):
         if help_request.city:
             entry += f" (📍 {help_request.city})"
         entry += "\n" + SITE_URL + reverse("pedidos-detail", args=[help_request.pk])
-        if len(text) + len(entry) + len(more_text(total - listed)) > MAX_LENGTH:
+        remaining = total - listed - 1
+        footer = more_text(remaining) if remaining else ""
+        if len(text) + len(entry) + len(footer) > MAX_LENGTH:
             break
         text += entry
         listed += 1

@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 
-from core.notifications import TelegramError, send_digest, telegram_configured
+from core.notifications import DigestAlreadyRunning, TelegramError, send_digest, telegram_configured
 
 
 class Command(BaseCommand):
@@ -12,6 +12,9 @@ class Command(BaseCommand):
             return
         try:
             sent = send_digest()
+        except DigestAlreadyRunning as e:
+            self.stdout.write(f"{e}: nothing sent.")
+            return
         except TelegramError as e:
             # The requests stay pending, so the next run sends them
             raise CommandError(str(e))

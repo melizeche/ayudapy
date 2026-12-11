@@ -151,6 +151,13 @@ class HelpRequest(models.Model):
         self.phone = self.phone.replace(" ", "")
         if not self.id:
             self._deactivate_duplicates()
+        if not self._state.adding and kwargs.get("update_fields") is None:
+            # Only the Telegram digest sets notified_at. A save from an instance
+            # loaded before the digest ran (a vote, an admin edit) must not put
+            # back the old value, or the request would be announced again.
+            kwargs["update_fields"] = [
+                f.name for f in self._meta.concrete_fields if not f.primary_key and f.name != "notified_at"
+            ]
         return super(HelpRequest, self).save(*args, **kwargs)
 
     def __str__(self):
