@@ -17,6 +17,7 @@ import base64
 from .api import StatsSummaryView
 from .forms import HelpRequestForm
 from .models import Emergency, EmergencyContact, HelpRequest, HelpRequestOwner, FrequentAskedQuestion
+from .notifications import notify_new_help_request
 from .serializers import HelpRequestGeoJSONSerializer
 from .utils import text_to_image, image_to_base64
 
@@ -56,6 +57,7 @@ def request_form(request):
                 # ignore if we can't set the help_request_ownser
                 print(str(e))
 
+            notify_new_help_request(new_help_request)
             messages.success(request, "¡Se creó tu pedido exitosamente!")
             return redirect("pedidos-detail", id=new_help_request.id)
     else:

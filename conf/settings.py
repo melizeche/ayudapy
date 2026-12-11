@@ -187,6 +187,10 @@ REST_FRAMEWORK = {
     )
 }
 
+# Chat that gets a message for each new help request. Leave empty to disable.
+TELEGRAM_BOT_TOKEN = env('TELEGRAM_BOT_TOKEN', default='')
+TELEGRAM_CHAT_ID = env('TELEGRAM_CHAT_ID', default='')
+
 # Redirect to home URL after login (Default redirects to /accounts/profile/)
 LOGIN_REDIRECT_URL = '/'
 
