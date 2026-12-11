@@ -58,6 +58,18 @@ docker-compose up -d --build
 docker-compose exec app ./manage.py migrate
 ```
 
+## Telegram notifications
+
+To get a message for each new help request, create a bot with
+[@BotFather](https://t.me/BotFather), add it to a group and set these in `conf/.env`:
+
+```
+TELEGRAM_BOT_TOKEN=<token from BotFather>
+TELEGRAM_CHAT_ID=<id of the group>
+```
+
+If either one is missing, nothing is sent.
+
 ## Running the tests
 
 The suite needs a PostGIS database, so point `DATABASE_URL` at one (the

@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.serializers import serialize
+from django.http import Http404
 from django.shortcuts import (
     redirect,
     render,
@@ -15,12 +16,15 @@ import base64
 
 from .api import StatsSummaryView
 from .forms import HelpRequestForm
-from .models import HelpRequest, HelpRequestOwner, FrequentAskedQuestion
+from .models import Emergency, EmergencyContact, HelpRequest, HelpRequestOwner, FrequentAskedQuestion
+from .notifications import notify_new_help_request
+from .serializers import HelpRequestGeoJSONSerializer
 from .utils import text_to_image, image_to_base64
 
 
 def home(request):
-    return render(request, "home.html")
+    context = {"emergencies": Emergency.objects.filter(active=True)}
+    return render(request, "home.html", context)
 
 
 def set_owner_and_update_values(request, new_help_request):
@@ -53,6 +57,7 @@ def request_form(request):
                 # ignore if we can't set the help_request_ownser
                 print(str(e))
 
+            notify_new_help_request(new_help_request)
             messages.success(request, "¡Se creó tu pedido exitosamente!")
             return redirect("pedidos-detail", id=new_help_request.id)
     else:
@@ -70,6 +75,17 @@ def request_form(request):
     context = {"form": form, 'selected_categories': selected_categories}
 
     return render(request, "help_request/create.html", context)
+
+
+def emergency_from_link(request):
+    """The emergency page a visitor came from (``?emergencia=<slug>``), for the breadcrumb."""
+    slug = request.GET.get("emergencia")
+    if not slug:
+        return None
+    emergency = Emergency.objects.filter(slug=slug).first()
+    if emergency is None or not (emergency.active or request.user.is_staff):
+        return None
+    return emergency
 
 
 def view_request(request, id):
@@ -91,6 +107,7 @@ def view_request(request, id):
                     + ',+te+escribo+por+el+pedido+que+hiciste:+'+quote_plus(help_request.title)
                     + '+https:'+'/'+'/'+'ayudapy.org/pedidos/'+help_request.id.__str__(),
         "active_requests": active_requests,
+        "emergency": emergency_from_link(request),
     }
     if request.POST:
         if request.POST['vote']:
@@ -177,6 +194,37 @@ def list_by_city(request, city):
 
     context = {"list_help": list_help_requests, "city": city, "list_paginated": list_paginated}
     return render(request, "help_request/list_by_city.html", context)
+
+def view_emergency(request, slug):
+    """The page of one emergency: its help requests on a map and in a list, and phone numbers.
+
+    Staff can preview an emergency before activating it.
+    """
+    emergency = get_object_or_404(Emergency, slug=slug)
+    if not emergency.active and not request.user.is_staff:
+        raise Http404
+
+    help_requests = emergency.help_requests()
+    paginator = Paginator(help_requests, 25)
+    page = request.GET.get('page', 1)
+    try:
+        list_paginated = paginator.page(page)
+    except PageNotAnInteger:
+        list_paginated = paginator.page(1)
+    except EmptyPage:
+        list_paginated = paginator.page(paginator.num_pages)
+
+    context = {
+        "emergency": emergency,
+        "list_paginated": list_paginated,
+        "total": paginator.count,
+        "geojson": HelpRequestGeoJSONSerializer(help_requests, many=True).data,
+        "area": json.loads(emergency.area.geojson) if emergency.area else None,
+        "general_contacts": EmergencyContact.objects.filter(emergency__isnull=True).order_by("order", "pk"),
+        "contacts": emergency.contacts.all(),
+    }
+    return render(request, "help_request/emergency.html", context)
+
 
 @login_required
 def stats(request):

@@ -4,13 +4,14 @@ These endpoints back the iOS and Android clients, so the shape of the responses
 matters as much as their contents.
 """
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from core.models import Device, HelpRequest, User
+from core.serializers import HelpRequestGeoJSONSerializer
 from core.tests.helpers import ASUNCION, ENCARNACION, GeocodedTestCase, make_help_request
 
 HELP_REQUESTS_URL = "/api/v1/helprequests/"
@@ -196,6 +197,54 @@ class HelpRequestGeoApiTests(GeocodedTestCase):
     def test_is_read_only(self):
         response = self.client.post(GEO_URL, {})
         self.assertEqual(405, response.status_code)
+
+
+class HelpRequestGeoMatchesSerializerTests(GeocodedTestCase):
+    """The list is built by hand for speed; it must match the serializer."""
+
+    def setUp(self):
+        super().setUp()
+        self.winter = self.make(datetime(2020, 7, 1, 12, 0, 0, 5, tzinfo=dt_timezone.utc), title='Ñandú "x" 🙏')
+        self.whole_second = self.make(datetime(2026, 1, 5, 12, tzinfo=dt_timezone.utc), message="frazadas")
+        self.undated = self.make(None, location=ENCARNACION)
+        self.use_geocoder({"city": "Luque"})
+        self.luque = self.make(datetime(2026, 2, 5, 12, 0, 0, 7, tzinfo=dt_timezone.utc))
+
+    def make(self, added, **kwargs):
+        help_request = make_help_request(**kwargs)
+        HelpRequest.objects.filter(pk=help_request.pk).update(added=added)
+        return help_request
+
+    def assert_matches(self, params, *expected):
+        pks = sorted((h.pk for h in expected), reverse=True)
+        queryset = HelpRequest.objects.filter(pk__in=pks).order_by("-pk")
+        wanted = json.loads(json.dumps(HelpRequestGeoJSONSerializer(queryset, many=True).data))
+        with self.assertNumQueries(1):
+            body = self.client.get(GEO_URL, params).json()
+        self.assertEqual(pks, [f["properties"]["pk"] for f in body["features"]])
+        # GDAL may round the last decimals of a coordinate
+        for collection in (wanted, body):
+            for feature in collection["features"]:
+                point = feature["geometry"]
+                point["coordinates"] = [round(c, 12) for c in point["coordinates"]]
+        self.assertEqual(wanted, body)
+
+    def test_matches_for_every_filter(self):
+        winter, whole, undated, luque = self.winter, self.whole_second, self.undated, self.luque
+        cases = [
+            ({}, [winter, whole, undated, luque]),
+            ({"in_bbox": ASUNCION_BBOX}, [winter, whole, luque]),
+            ({"in_bbox": ASUNCION_BBOX, "added__gte": "2026-01-01T00:00:00.000Z"}, [whole, luque]),
+            ({"added__lte": "2025-01-01"}, [winter]),
+            ({"added__date": "2026-01-05"}, [whole]),
+            ({"city": "Luque"}, [luque]),
+            ({"search": "Luque", "search_fields": "city_code"}, [luque]),
+            ({"search": "frazadas", "search_fields": "message"}, [whole]),
+            ({"city": "Ninguna"}, []),
+        ]
+        for params, expected in cases:
+            with self.subTest(params=params):
+                self.assert_matches(params, *expected)
 
 
 class CitiesApiTests(GeocodedTestCase):

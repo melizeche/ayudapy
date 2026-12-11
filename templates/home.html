@@ -3,6 +3,18 @@
 
 {% block content %}
 <div class="is-fullhd">
+    {% for emergency in emergencies %}
+    <div class="columns is-centered">
+        <div class="column is-6">
+            <a href="{{ emergency.get_absolute_url }}">
+                <article class="tile is-child notification has-text-centered" style="background-color: #e0393e; color: white;">
+                    <p class="title is-4"><span aria-hidden="true">⚠️</span> {{ emergency.button_text }}</p>
+                    {% if emergency.button_subtitle %}<p class="subtitle is-size-7">{{ emergency.button_subtitle }}</p>{% endif %}
+                </article>
+            </a>
+        </div>
+    </div>
+    {% endfor %}
     {% if not perms.org.add_donationcenter %}
     <div class="columns is-centered">
         <div class="column is-3">

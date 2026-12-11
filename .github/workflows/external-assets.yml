@@ -22,7 +22,7 @@ jobs:
 
     services:
       postgis:
-        image: postgis/postgis:15-3.3
+        image: postgis/postgis:12-3.0  # same as production; chore/django-5.2 needs 14+
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

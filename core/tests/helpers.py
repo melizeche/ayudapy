@@ -12,7 +12,7 @@ from unittest import mock
 from PIL import Image
 from django.contrib.gis.geos import Point
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from core.models import HelpRequest
 
@@ -46,6 +46,8 @@ def mock_geocoder(address=None, reverse_side_effect=None, modules=("core.models"
         yield
 
 
+# So a real bot configured in conf/.env gets no messages from the tests
+@override_settings(TELEGRAM_BOT_TOKEN="", TELEGRAM_CHAT_ID="")
 class GeocodedTestCase(TestCase):
     """A ``TestCase`` whose geocoder always answers with ``geocoded_city``."""
 
