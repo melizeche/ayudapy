@@ -60,8 +60,8 @@ docker-compose exec app ./manage.py migrate
 
 ## Telegram notifications
 
-To get a message for each new help request, create a bot with
-[@BotFather](https://t.me/BotFather), add it to a group and set these in `conf/.env`:
+To get the new help requests in a Telegram group, create a bot with
+[@BotFather](https://t.me/BotFather), add it to the group and set these in `conf/.env`:
 
 ```
 TELEGRAM_BOT_TOKEN=<token from BotFather>
@@ -69,6 +69,19 @@ TELEGRAM_CHAT_ID=<id of the group>
 ```
 
 If either one is missing, nothing is sent.
+
+The requests are not announced one by one: `./manage.py send_telegram_digest`
+sends one message with the active requests not announced yet (at most 20 listed,
+plus a link to the rest), and nothing if there are none. Schedule it with cron,
+for example every half hour:
+
+```
+*/30 * * * * cd /path/to/ayudapy && /path/to/venv/bin/python manage.py send_telegram_digest >/dev/null
+```
+
+Requests that are no longer active or already resolved when it runs are left out.
+If Telegram fails, the command exits with an error (which cron mails, since
+only stdout is discarded) and the next run sends those requests.
 
 ## Running the tests
 
