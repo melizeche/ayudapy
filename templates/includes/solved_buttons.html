@@ -1,12 +1,12 @@
 {% load i18n %}
 
-{% with url=request.scheme|add:"://"|add:request.get_host|add:request.path text=""|add:"Solucioné el pedido de "|add:name  users="@Ayudapyorg" %}
+{% with url=request.scheme|add:"://"|add:request.get_host|add:request.path text=""|add:"Solucioné el pedido de "|add:name  users="@melizeche" %}
 <section class="card-content">
     <p class="title"> {% trans "Did you helped this request? Please tell us!" %} </p>
     <div class="field is-flex">
 
         <p class="control">
-        <a href="https://wa.me/595?text={{text}} {{url}}" target="_blank" class="button is-medium is-success is-outlined">
+        <a href="https://wa.me/595981583725?text={{text}} {{url}}" target="_blank" class="button is-medium is-success is-outlined">
             <span class="icon is-small">
               <i class="fab fa-whatsapp"></i>
             </span>
