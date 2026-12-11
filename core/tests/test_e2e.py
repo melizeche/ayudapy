@@ -47,7 +47,11 @@ BLANK_TILE = bytes.fromhex(
 @skipUnless(sync_playwright, "Playwright is not installed (see requirements-dev.txt)")
 # The live server serves the source files instead of the minified bundles
 # that only exist after collectstatic. The JavaScript is the same.
-@override_settings(PIPELINE={**settings.PIPELINE, "PIPELINE_ENABLED": False})
+@override_settings(
+    PIPELINE={**settings.PIPELINE, "PIPELINE_ENABLED": False},
+    TELEGRAM_BOT_TOKEN="",
+    TELEGRAM_CHAT_ID="",
+)
 class HelpRequestJourneyTests(StaticLiveServerTestCase):
     # TransactionTestCase empties the database after each test. This restores
     # the data from migrations, such as the categories, for the tests that run next.
