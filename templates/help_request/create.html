@@ -193,6 +193,28 @@
     });
   });
 
+  // Autocompletar la dirección también cuando el punto se marca o edita
+  // manualmente con las herramientas del mapa (Leaflet.draw).
+  window.addEventListener('map:init', function (e) {
+    const map = e.detail.map;
+
+    map.on('draw:created', function (ev) {
+      if (ev.layer && ev.layer.getLatLng) {
+        const latlng = ev.layer.getLatLng();
+        getDireccion(latlng.lng, latlng.lat);
+      }
+    });
+
+    map.on('draw:edited', function (ev) {
+      ev.layers.eachLayer(function (layer) {
+        if (layer.getLatLng) {
+          const latlng = layer.getLatLng();
+          getDireccion(latlng.lng, latlng.lat);
+        }
+      });
+    });
+  });
+
   document.querySelector('#find-me').addEventListener('click', geoFindMe);
 </script>
 {% endblock %}
