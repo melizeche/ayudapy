@@ -79,6 +79,6 @@
 
 {{ map_settings|json_script:"map-settings" }}
 {{ page_settings|json_script:"page-settings" }}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js" integrity="sha384-mFKkGiGvT5vo1fEyGCD3hshDdKmW3wzXW/x+fWriYJArD0R3gawT6lMvLboM22c0" crossorigin="anonymous"></script>
 {% javascript 'incident-map.js' %}
 {% endblock content %}

@@ -55,7 +55,9 @@
   function writeUrl() {
     var params = query();
     if (layerMode) params.set('ver', layerMode);
-    history.replaceState(null, '', '?' + params.toString() + location.hash);
+    // Only the hash this page uses (#denuncia-N) is carried over.
+    var hash = /^#denuncia-\d+$/.test(location.hash) ? location.hash : '';
+    history.replaceState(null, '', '?' + params.toString() + hash);
     document.getElementById('export-link').href = page.exportUrl + '?' + query().toString();
   }
 
