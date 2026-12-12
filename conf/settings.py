@@ -224,6 +224,18 @@ PIPELINE = {
                 ),
                 'output_filename': 'scripts/list-donation.min.js',
         },
+        'incident-form.js': {
+                'source_filenames': (
+                    'scripts/incident-form.js',
+                ),
+                'output_filename': 'scripts/incident-form.min.js',
+        },
+        'incident-map.js': {
+                'source_filenames': (
+                    'scripts/incident-map.js',
+                ),
+                'output_filename': 'scripts/incident-map.min.js',
+        },
         'leaflet-patch.js': {
                 'source_filenames': (
                     'scripts/leaflet-patch.js',
