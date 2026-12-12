@@ -43,6 +43,7 @@ PAGES = [
     "/legal",
     "/contacto",
     "/voluntario",
+    "/denuncias/",
 ]
 MAP_PAGES = ["/pedidos", "/donaciones", "/pedidos_ciudad/Asuncion", "/donaciones_ciudad/Asuncion"]
 

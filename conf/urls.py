@@ -39,6 +39,8 @@ urlpatterns = [
     path('donaciones/<int:id>', org_views.view_donation_center, name='donaciones-detail'),
     # volunteer
     path('voluntario', TemplateView.as_view(template_name="volunteer/form.html"), name='voluntario'),
+    # reports of fallen trees, wires and poles, for municipal operators
+    path('', include('incidents.urls')),
     # stats
     path('stats', core_views.stats, name='stats'),
     # login/logout
