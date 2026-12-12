@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'django.contrib.gis',
     'core',
     'org',
+    'incidents',
     'widget_tweaks',
     'rest_framework',
     'rest_framework_gis',
