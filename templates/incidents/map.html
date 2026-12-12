@@ -23,7 +23,7 @@
   <div class="level-item has-text-centered"><div><p class="heading">Resueltas hoy</p><p class="title is-4" data-count="resolved_today">–</p></div></div>
 </div>
 
-<form class="filters columns is-multiline is-variable is-2" id="filters">
+<form class="filters columns is-multiline is-variable is-2" id="filters" method="get" action="{{ page_settings.exportUrl }}">
   <div class="column is-narrow field">
     <label class="label is-small">Qué cayó</label>
     <div class="control">
@@ -65,7 +65,7 @@
   <div class="column field has-text-right">
     <label class="label is-small">&nbsp;</label>
     {% if perms.incidents.add_incident %}<a class="button is-success is-small" href="{% url 'incident-create' %}">Cargar denuncia</a>{% endif %}
-    <a class="button is-small" id="export-link" href="{{ page_settings.exportUrl }}">Exportar CSV</a>
+    <button type="submit" class="button is-small" formaction="{{ page_settings.exportUrl }}" formmethod="get">Exportar CSV</button>
   </div>
 </form>
 

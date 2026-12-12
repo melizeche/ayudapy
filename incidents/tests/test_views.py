@@ -231,3 +231,13 @@ class ExportViewTests(OperatorTestCase):
         self.assertEqual([str(resolved.pk)], [row[0] for row in rows[1:]])
         self.assertEqual("Árbol, Columna", rows[1][4])
         self.assertNotIn("0981999888", content)
+
+    def test_accepts_the_filter_form_as_submitted(self):
+        """The export button submits the filters form: kinds come repeated."""
+        wires = make_incident(self.org, kinds=["wires"])
+        pole = make_incident(self.org, kinds=["pole"])
+        make_incident(self.org, kinds=["tree"])
+        self.login()
+        response = self.client.get(reverse("incident-export") + "?kinds=wires&kinds=pole&status=open&since=48h&priority=")
+        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+        self.assertEqual(sorted([str(wires.pk), str(pole.pk)]), sorted(row[0] for row in rows[1:]))
