@@ -8,7 +8,7 @@ import ipaddress
 import re
 import socket
 from datetime import datetime
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import requests
 from django.utils import timezone
@@ -36,7 +36,6 @@ GOOGLE_PATTERNS = [
 LOOSE_COORDS_RE = re.compile(rf"(?<![\d.])(?P<lat>{COORD})\s*[,;]\s*(?P<lng>{COORD})(?![\d.])")
 
 SHORT_LINK_HOSTS = {"maps.app.goo.gl", "goo.gl"}
-GOOGLE_HOST_RE = re.compile(r"(^|\.)google\.(com|com\.py)$|^maps\.app\.goo\.gl$|^goo\.gl$")
 MAX_REDIRECTS = 3
 TIMEOUT = 3
 
@@ -84,44 +83,73 @@ def _is_public_host(host):
 
 
 class ShortLinkError(Exception):
-    pass
+    """A short link that did not lead to coordinates. ``message`` is what the operator sees."""
+
+    message = "El link no trae coordenadas: marcá la ubicación en el mapa."
+
+
+class NotGoogleError(ShortLinkError):
+    message = "El link lleva a un sitio que no es de Google."
+
+
+class ConsentPageError(ShortLinkError):
+    message = "Google pidió aceptar cookies y no mostró la ubicación: marcala en el mapa."
+
+
+class UnreachableError(ShortLinkError):
+    message = "Google no respondió: marcá la ubicación en el mapa."
+
+
+class TooManyRedirectsError(ShortLinkError):
+    message = "El link redirige demasiadas veces: marcá la ubicación en el mapa."
+
+
+# The only hosts a short link may lead through. Requests are rebuilt on these
+# constants, never on the host as written in the pasted text.
+ALLOWED_HOSTS = {host: host for host in (
+    "maps.app.goo.gl", "goo.gl", "google.com", "www.google.com", "maps.google.com",
+    "google.com.py", "www.google.com.py", "maps.google.com.py",
+)}
+CONSENT_HOSTS = {"consent.google.com", "consent.google.com.py"}
 
 
 def resolve_short_link(url, session=None):
     """Follow a maps.app.goo.gl link, one hop at a time, to its coordinates.
 
-    Every hop must stay on a Google host that resolves to a public address, so
-    a pasted link cannot make the server fetch anything else.
+    Every hop must stay on a known Google host that resolves to a public
+    address, so a pasted link cannot make the server fetch anything else.
     """
     session = session or requests
     for _ in range(MAX_REDIRECTS + 1):
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
-        if parts.scheme != "https" or not GOOGLE_HOST_RE.search(host):
-            raise ShortLinkError(f"El link lleva a un sitio que no es de Google: {host}")
-        if host.startswith("consent."):
-            raise ShortLinkError("Google pidió aceptar cookies y no mostró la ubicación.")
+        if host in CONSENT_HOSTS:
+            raise ConsentPageError()
+        if parts.scheme != "https" or host not in ALLOWED_HOSTS or parts.port not in (None, 443):
+            raise NotGoogleError()
         coordinates = coordinates_in(url)
         if coordinates:
             return coordinates
-        if not _is_public_host(host):
-            raise ShortLinkError(f"No se pudo resolver {host}.")
+        safe_host = ALLOWED_HOSTS[host]
+        if not _is_public_host(safe_host):
+            raise UnreachableError()
+        safe_url = urlunsplit(("https", safe_host, parts.path, parts.query, ""))
         try:
             response = session.get(
-                url, allow_redirects=False, timeout=TIMEOUT,
+                safe_url, allow_redirects=False, timeout=TIMEOUT,
                 headers={"User-Agent": "Mozilla/5.0 (compatible; ayudapy)"},
             )
         except requests.RequestException as e:
-            raise ShortLinkError(f"Google no respondió: {e.__class__.__name__}") from e
+            raise UnreachableError() from e
         location = response.headers.get("Location")
         if response.status_code in (301, 302, 303, 307, 308) and location:
-            url = urljoin(url, location)
+            url = urljoin(safe_url, location)
             continue
         coordinates = coordinates_in(response.text[:200_000]) if response.status_code == 200 else None
         if coordinates:
             return coordinates
-        raise ShortLinkError("El link no trae coordenadas: marcá la ubicación en el mapa.")
-    raise ShortLinkError("El link redirige demasiadas veces.")
+        raise ShortLinkError()
+    raise TooManyRedirectsError()
 
 
 def _parse_header_datetime(time_text, date_text):
@@ -195,7 +223,7 @@ def parse_message(text, resolve_links=True):
                 coordinates = resolve_short_link(link)
                 break
             except ShortLinkError as e:
-                result["warnings"].append(str(e))
+                result["warnings"].append(type(e).message)
     if coordinates:
         result["lat"], result["lng"] = coordinates
     elif not result["warnings"]:

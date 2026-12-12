@@ -71,9 +71,9 @@ class ParseMessageTests(SimpleTestCase):
         self.assertEqual((-25.3, -57.6), (result["lat"], result["lng"]))
 
     def test_unresolvable_short_link_is_a_warning(self):
-        with mock.patch.object(parsing, "resolve_short_link", side_effect=ShortLinkError("sin coordenadas")):
+        with mock.patch.object(parsing, "resolve_short_link", side_effect=ShortLinkError()):
             result = parse_message("https://maps.app.goo.gl/AbC123")
-        self.assertEqual(["sin coordenadas"], result["warnings"])
+        self.assertEqual([ShortLinkError.message], result["warnings"])
 
 
 def response(status=302, location=None, text=""):
@@ -96,7 +96,7 @@ class ResolveShortLinkTests(SimpleTestCase):
     def test_refuses_a_hop_away_from_google(self, _):
         session = mock.Mock()
         session.get.side_effect = [response(location="https://evil.example.com/?q=-25.2,-57.6")]
-        with self.assertRaisesMessage(ShortLinkError, "no es de Google"):
+        with self.assertRaises(parsing.NotGoogleError):
             resolve_short_link("https://maps.app.goo.gl/AbC", session)
 
     def test_refuses_lookalike_hosts(self, _):
@@ -104,34 +104,39 @@ class ResolveShortLinkTests(SimpleTestCase):
             resolve_short_link("https://maps.app.goo.gl.evil.com/AbC", mock.Mock())
         with self.assertRaises(ShortLinkError):
             resolve_short_link("http://maps.app.goo.gl/AbC", mock.Mock())
+        with self.assertRaises(ShortLinkError):
+            resolve_short_link("https://maps.app.goo.gl:8080/AbC", mock.Mock())
+        with self.assertRaises(ShortLinkError):
+            resolve_short_link("https://evil.google.com/AbC", mock.Mock())
 
     def test_consent_page_means_no_coordinates(self, _):
         session = mock.Mock()
         session.get.side_effect = [response(location="https://consent.google.com/m?continue=https://www.google.com/maps/place/x")]
-        with self.assertRaisesMessage(ShortLinkError, "cookies"):
+        with self.assertRaises(parsing.ConsentPageError):
             resolve_short_link("https://maps.app.goo.gl/AbC", session)
 
     def test_destination_without_coordinates(self, _):
         session = mock.Mock()
         session.get.side_effect = [response(location="https://www.google.com/maps/place/Palma"), response(200, text="<html></html>")]
-        with self.assertRaisesMessage(ShortLinkError, "no trae coordenadas"):
+        with self.assertRaises(ShortLinkError) as raised:
             resolve_short_link("https://maps.app.goo.gl/AbC", session)
+        self.assertIs(ShortLinkError, type(raised.exception))
 
     def test_too_many_redirects(self, _):
         session = mock.Mock()
         session.get.return_value = response(location="https://maps.app.goo.gl/Again")
-        with self.assertRaisesMessage(ShortLinkError, "demasiadas"):
+        with self.assertRaises(parsing.TooManyRedirectsError):
             resolve_short_link("https://maps.app.goo.gl/AbC", session)
 
     def test_network_errors(self, _):
         session = mock.Mock()
         session.get.side_effect = requests.Timeout()
-        with self.assertRaisesMessage(ShortLinkError, "no respondió"):
+        with self.assertRaises(parsing.UnreachableError):
             resolve_short_link("https://maps.app.goo.gl/AbC", session)
 
 
 class PrivateHostTests(SimpleTestCase):
     def test_private_addresses_are_refused(self):
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("10.0.0.5", 443))]):
-            with self.assertRaisesMessage(ShortLinkError, "No se pudo resolver"):
+            with self.assertRaises(parsing.UnreachableError):
                 resolve_short_link("https://maps.app.goo.gl/AbC", mock.Mock())
