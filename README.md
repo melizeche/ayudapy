@@ -83,6 +83,24 @@ Requests that are no longer active or already resolved when it runs are left out
 If Telegram fails, the command exits with an error (which cron mails, since
 only stdout is discarded) and the next run sends those requests.
 
+## Fallen tree reports for municipalities
+
+The `incidents` app lets municipal operators load reports of fallen trees,
+wires and poles that reach them by WhatsApp, and coordinate crews on a heat map
+at `/denuncias/`. It is private: operators only see their own organization's
+reports and get no access to help requests.
+
+To set up a municipality, in the admin (`/jara/`):
+
+1. Create an `Organization` and its *configuración de municipalidad* (city and
+   where the map opens).
+2. Create each operator's user, add it to the *Operadores de denuncias* group
+   (or *Coordinadores de denuncias*), and fill *operador de denuncias* with the
+   organization. Mark it as staff only if it should use the admin too.
+
+Operators load reports at `/denuncias/nueva`: they paste the WhatsApp message
+and the form picks up the Google Maps location, the phone number and the time.
+
 ## Running the tests
 
 The suite needs a PostGIS database, so point `DATABASE_URL` at one (the

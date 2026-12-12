@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth.models import User
 from django.contrib.gis.db import models
 from django.db.models.signals import post_save
@@ -5,6 +7,8 @@ from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 
 from geopy.geocoders import Nominatim
+
+logger = logging.getLogger(__name__)
 
 DEP = (
     (0, "Asuncion"),
@@ -48,15 +52,19 @@ class BaseResource(models.Model):
     def _get_city(self):
         geolocator = Nominatim(user_agent="ayudapy")
         cordstr = "%s, %s" % self.location.coords[::-1]
-        location = geolocator.reverse(cordstr, language="es")
         city = ""
-        if location.raw.get("address"):
-            if location.raw["address"].get("city"):
-                city = location.raw["address"]["city"]
-            elif location.raw["address"].get("town"):
-                city = location.raw["address"]["town"]
-            elif location.raw["address"].get("locality"):
-                city = location.raw["address"]["locality"]
+        try:
+            location = geolocator.reverse(cordstr, language="es")
+            if location.raw.get("address"):
+                if location.raw["address"].get("city"):
+                    city = location.raw["address"]["city"]
+                elif location.raw["address"].get("town"):
+                    city = location.raw["address"]["town"]
+                elif location.raw["address"].get("locality"):
+                    city = location.raw["address"]["locality"]
+        except Exception as e:
+            # Saving must not depend on Nominatim being up, as in HelpRequest.
+            logger.error(f"Geolocator unavailable: {repr(e)}")
         return city
 
     def save(self, *args, **kwargs):
