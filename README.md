@@ -103,6 +103,11 @@ Useful variations:
 The tests never reach the network: `core.tests.helpers.mock_geocoder` replaces
 Nominatim, which the models otherwise call on every `save()`.
 
+## Deploy
+
+Production is deployed from GitHub Actions (**Deploy to production**, run by
+hand). How it works and how to set it up: [docs/deploy.md](docs/deploy.md).
+
 ## Want to help?
 
 * Check/Ask GitHub issues https://github.com/melizeche/ayudapy/issues
