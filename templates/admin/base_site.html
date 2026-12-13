@@ -1,0 +1,5 @@
+{% extends "admin/base_site.html" %}
+
+{% block footer %}{{ block.super }}
+{% if running_version %}<div style="padding:10px 40px;font-size:0.8rem">Versión: {% include "includes/running_version.html" %}</div>{% endif %}
+{% endblock %}
