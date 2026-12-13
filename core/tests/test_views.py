@@ -10,6 +10,7 @@ from django.urls import reverse
 from core.models import Category, FrequentAskedQuestion, HelpRequest, HelpRequestOwner, User
 from core.tests.helpers import GeocodedTestCase, make_help_request
 from core.tests.test_forms import form_data
+from org.models import DonationCenter
 from org.tests.test_views import make_donation_center
 
 VOTE_COOKIE = "votectrl"
@@ -27,8 +28,7 @@ class HomeViewTests(TestCase):
         center = make_donation_center(active=False)
         self.assertNotContains(self.client.get(reverse("home")), 'href="/donaciones"')
 
-        center.active = True
-        center.save()
+        DonationCenter.objects.filter(pk=center.pk).update(active=True)
         self.assertContains(self.client.get(reverse("home")), 'href="/donaciones"')
 
     @override_settings(SHOW_DONATION_CENTERS=False)
