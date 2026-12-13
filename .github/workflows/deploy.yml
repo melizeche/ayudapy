@@ -1,0 +1,124 @@
+name: Deploy to production
+
+# Runs the deploy script that already lives on the production VPS (it backs up,
+# pulls master and does the rest), over SSH. Manual only: Actions tab →
+# "Deploy to production" → "Run workflow", also from the GitHub mobile app.
+# Setup (secrets, SSH key, changes to the deploy script): docs/deploy.md
+on:
+  workflow_dispatch:
+    inputs:
+      skip_test_check:
+        description: "Deploy even if the tests did not pass on master"
+        type: boolean
+        default: false
+
+# Never two deploys at once; a second one waits for the first to finish.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Its secrets, required reviewers and allowed branches are set in
+    # Settings → Environments → production.
+    environment: production
+
+    steps:
+      # The commit is resolved once, here. The test check looks at this commit,
+      # and the server deploys this commit, even if master has moved since.
+      - name: Resolve the commit to deploy
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(gh api "repos/$REPO/commits/master" --jq .sha)
+          if ! [[ $sha =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve master (got '$sha')"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploying master at $sha"
+          echo "### Deploying master at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Both jobs of the Tests workflow (tests.yml) must have passed on that
+      # commit; a missing result counts as a failure.
+      - name: Check that the tests passed on that commit
+        if: ${{ !inputs.skip_test_check }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          # The API returns only the latest run of each check by default.
+          runs=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions")]')
+
+          failed=0
+          for name in "test (unit)" "test (e2e)"; do
+            run=$(echo "$runs" | jq -c --arg n "$name" '[.[] | select(.name == $n)] | first // empty')
+            if [ -z "$run" ]; then
+              echo "::error::'$name' has no result for $SHA"
+              failed=1
+              continue
+            fi
+            status=$(echo "$run" | jq -r .status)
+            conclusion=$(echo "$run" | jq -r '.conclusion // ""')
+            echo "$name: $status $conclusion"
+            if [ "$status" != "completed" ]; then
+              echo "::error::'$name' is still running on $SHA. Try again when it finishes."
+              failed=1
+            elif [ "$conclusion" != "success" ]; then
+              echo "::error::'$name' did not pass on $SHA ($conclusion)."
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "Fix the tests, or run again ticking 'Deploy even if the tests did not pass on master'."
+            exit 1
+          fi
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::Missing secret DEPLOY_SSH_KEY or DEPLOY_SSH_KNOWN_HOSTS (see docs/deploy.md)"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host key: the connection fails if the server is not the real one.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # The deploy key is restricted on the server with command= to the deploy
+      # script, which receives the commit in $SSH_ORIGINAL_COMMAND and checks
+      # it out (docs/deploy.md).
+      - name: Deploy on the server
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$SSH_USER" ]; then
+            echo "::error::Missing secret DEPLOY_HOST or DEPLOY_USER (see docs/deploy.md)"
+            exit 1
+          fi
+          ssh -i ~/.ssh/deploy_key -p "$PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 \
+            "$SSH_USER@$HOST" "$SHA"
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
