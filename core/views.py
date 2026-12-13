@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
@@ -19,10 +20,16 @@ from .forms import HelpRequestForm
 from .models import Emergency, EmergencyContact, HelpRequest, HelpRequestOwner, FrequentAskedQuestion
 from .serializers import HelpRequestGeoJSONSerializer
 from .utils import text_to_image, image_to_base64
+from org.models import DonationCenter
 
 
 def home(request):
-    context = {"emergencies": Emergency.objects.filter(active=True)}
+    context = {
+        "emergencies": Emergency.objects.filter(active=True),
+        "show_donation_centers": (
+            settings.SHOW_DONATION_CENTERS and DonationCenter.objects.filter(active=True).exists()
+        ),
+    }
     return render(request, "home.html", context)
 
 
