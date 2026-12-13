@@ -3,7 +3,7 @@ name: Deploy to production
 # Runs the deploy script that already lives on the production VPS (it backs up,
 # pulls master and does the rest), over SSH. Manual only: Actions tab →
 # "Deploy to production" → "Run workflow", also from the GitHub mobile app.
-# Setup (secrets, SSH key, server wrapper): docs/deploy.md
+# Setup (secrets, SSH key, changes to the deploy script): docs/deploy.md
 on:
   workflow_dispatch:
     inputs:
@@ -31,8 +31,7 @@ jobs:
 
     steps:
       # The commit is resolved once, here. The test check looks at this commit,
-      # and the server is told to deploy this commit and nothing else
-      # (deploy/remote_deploy.sh refuses if master has moved since).
+      # and the server deploys this commit, even if master has moved since.
       - name: Resolve the commit to deploy
         id: target
         env:
@@ -100,9 +99,9 @@ jobs:
           # Pinned host key: the connection fails if the server is not the real one.
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      # The deploy key is restricted on the server with command= to
-      # deploy/remote_deploy.sh, which receives the commit as the SSH command
-      # and exits with an error unless that exact commit ends up deployed.
+      # The deploy key is restricted on the server with command= to the deploy
+      # script, which receives the commit in $SSH_ORIGINAL_COMMAND and checks
+      # it out (docs/deploy.md).
       - name: Deploy on the server
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
