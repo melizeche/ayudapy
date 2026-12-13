@@ -1,177 +1,71 @@
 # Deploying to production from GitHub
 
-Production runs on a VPS that has its own deploy script (it backs up, pulls
-`master` and does the rest). The **Deploy to production** workflow
-(`.github/workflows/deploy.yml`) runs that script over SSH, so a deploy can be
-started from the GitHub website or the GitHub mobile app.
+**Actions** → **Deploy to production** → **Run workflow** (also from the GitHub
+mobile app). The workflow takes the commit `master` is at, checks that
+`test (unit)` and `test (e2e)` passed on it, and runs the server's deploy
+script over SSH for that exact commit. The script's output is in the run's
+log; if anything fails, the run fails.
 
-## Running a deploy
+If someone merges into `master` while a deploy is starting, the server
+deploys nothing and the run fails: run it again.
 
-1. Merge what you want to ship into `master` and wait for the tests to pass.
-2. **Actions** → **Deploy to production** → **Run workflow**.
-   (In the mobile app: the repository → **Actions** → the workflow → **Run workflow**.)
+## Setup (once)
 
-The workflow:
+**On the server**, as the user that deploys:
 
-1. Reads the commit `master` is at, once. Everything below refers to that commit.
-2. Checks that both jobs of the Tests workflow, `test (unit)` and `test (e2e)`,
-   passed on it. If either failed, is still running or has no result, it stops
-   without touching the server. Tick **Deploy even if the tests did not pass
-   on master** to skip this check.
-3. Connects to the server and sends it that commit. On the server,
-   `deploy/remote_deploy.sh` refuses to deploy if `master` has moved since, runs
-   the deploy script, and fails unless the checkout ends up at that commit. The
-   output is shown in the run's log, and any error fails the run.
-4. If `DEPLOY_HEALTHCHECK_URL` is set, checks that it answers HTTP 200.
+1. Copy `deploy/remote_deploy.sh` to `~/bin/remote_deploy.sh` (outside the
+   checkout), `chmod 700` it, and set `APP_DIR` and `DEPLOY_SCRIPT` at the top.
+2. In the deploy script, deploy the commit it is given instead of pulling:
 
-Only one deploy runs at a time; starting a second one makes it wait for the first.
+   ```
+   git fetch origin master
+   git merge --ff-only "${DEPLOY_SHA:-FETCH_HEAD}"
+   ```
 
-If someone merges into `master` while a deploy is starting, the server refuses
-(step 3) and nothing is deployed: run the workflow again, and it checks the new
-commit.
+3. Make sure nothing asks for input, since there is no terminal:
+   - `sudo -k; sudo -n systemctl reload ayudapy.service && echo ok` must print
+     `ok` (if not, allow that command with `NOPASSWD` in
+     `/etc/sudoers.d/ayudapy-deploy`).
+   - `SSH_AUTH_SOCK= git -C APP_DIR ls-remote origin master` must not ask for
+     anything (if it does, set the remote to the HTTPS URL).
 
-## One-time setup
+**On your computer:**
 
-### 1. A key just for deploys (on your computer)
+4. Make a key: `ssh-keygen -t ed25519 -N "" -f ayudapy_deploy`.
+5. Add `ayudapy_deploy.pub` to the server user's `~/.ssh/authorized_keys`,
+   restricted to the wrapper:
 
-```
-ssh-keygen -t ed25519 -N "" -C "github-actions-deploy" -f ayudapy_deploy
-```
+   ```
+   command="/home/USER/bin/remote_deploy.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA...
+   ```
 
-This makes `ayudapy_deploy` (private key, goes to GitHub) and
-`ayudapy_deploy.pub` (public key, goes to the server).
+6. `ssh-keyscan -t ed25519 -p PORT SERVER_IP > host_key`, and check that
+   `ssh-keygen -lf host_key` shows the same fingerprint as
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server.
 
-### 2. The wrapper script on the server
+**On GitHub**, Settings → Environments → New environment `production`:
 
-As the user that runs the deploys, copy `deploy/remote_deploy.sh` out of the
-checkout and set the two paths at the top:
+7. Add these secrets:
 
-```
-mkdir -p ~/bin
-cp /path/to/ayudapy/deploy/remote_deploy.sh ~/bin/remote_deploy.sh
-chmod 700 ~/bin/remote_deploy.sh
-nano ~/bin/remote_deploy.sh   # APP_DIR and DEPLOY_SCRIPT
-```
+   | Secret | Value |
+   | --- | --- |
+   | `DEPLOY_SSH_KEY` | contents of `ayudapy_deploy` |
+   | `DEPLOY_SSH_KNOWN_HOSTS` | contents of `host_key` |
+   | `DEPLOY_HOST` | the server's IP (not `ayudapy.org`, which is behind Cloudflare) |
+   | `DEPLOY_USER` | the server user |
+   | `DEPLOY_PORT` | only if SSH is not on port 22 |
 
-Keep it outside the checkout: the deploy rewrites the checkout while the
-wrapper is running.
+8. Under *Deployment branches*, allow only `dev`. Optionally add yourself as a
+   required reviewer to approve each deploy.
+9. Delete `ayudapy_deploy` from your computer.
 
-The wrapper calls the deploy script with `DEPLOY_SHA` set to the commit that
-passed the tests. To make the script check out **exactly** that commit, change
-the line that pulls master, for example:
+## If it fails
 
-```
-# before
-git pull --ff-only origin master
-# after: the checked commit when run from GitHub, master's tip when run by hand
-git fetch origin master
-git merge --ff-only "${DEPLOY_SHA:-FETCH_HEAD}"
-```
-
-Without this change, the wrapper still refuses to start if `master` has moved,
-but a merge in the few seconds between that check and the script's pull would
-be deployed, and the run would then fail with "The checkout is at …, not at
-the checked …", after the deploy has happened.
-
-The deploy runs without a terminal and without a login shell, so the script
-must not rely on `~/.bashrc` or `~/.profile` (use full paths, or set `PATH` at
-the top of the script) and must not ask for anything:
-
-- `sudo` must not ask for a password. Allow only the commands the script runs,
-  with `sudo visudo -f /etc/sudoers.d/ayudapy-deploy`:
-
-  ```
-  USER ALL=(root) NOPASSWD: /usr/bin/systemctl reload ayudapy.service
-  ```
-
-  (`command -v systemctl` gives the path.) Check it with
-  `sudo -k; sudo -n systemctl reload ayudapy.service && echo ok`.
-- `git` must reach GitHub without a passphrase or an SSH agent (the deploy key
-  forwards none). Check it with
-  `SSH_AUTH_SOCK= git -C /path/to/ayudapy ls-remote origin master`. If it
-  asks for anything, and since the repository is public, fetch over HTTPS:
-  `git -C /path/to/ayudapy remote set-url origin https://github.com/melizeche/ayudapy.git`.
-
-### 3. Authorize the key on the server
-
-Add a line to the same user's `~/.ssh/authorized_keys`. The `command=` option
-makes this key able to run **only** the wrapper: whatever the workflow sends
-reaches it as the commit to deploy, so a leaked key cannot open a shell:
-
-```
-command="/home/USER/bin/remote_deploy.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA... github-actions-deploy
-```
-
-(Paste the contents of `ayudapy_deploy.pub` after the options, and use the
-wrapper's real path.) The `command=` is required: the workflow sends only the
-commit, which is not a command the server can run on its own.
-
-### 4. Pin the server's host key
-
-Get only the Ed25519 key, on the port the deploy uses:
-
-```
-ssh-keyscan -t ed25519 -p 22 SERVER_IP > host_key
-ssh-keygen -lf host_key
-```
-
-On the server, print the fingerprint of the same key:
-
-```
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-```
-
-If the two `SHA256:...` fingerprints match, the single line in `host_key` is
-what goes in `DEPLOY_SSH_KNOWN_HOSTS`. If they do not match, stop: you are not
-talking to your server. The workflow refuses to connect to a server with any
-other key.
-
-### 5. The `production` environment in GitHub
-
-**Settings** → **Environments** → **New environment** → `production`.
-
-Add these **environment secrets**:
-
-| Secret | Value |
-| --- | --- |
-| `DEPLOY_SSH_KEY` | Contents of `ayudapy_deploy` (the private key) |
-| `DEPLOY_SSH_KNOWN_HOSTS` | The line in `host_key` from step 4 |
-| `DEPLOY_HOST` | The server's own IP or a hostname not proxied by Cloudflare (`ayudapy.org` points to Cloudflare, which does not carry SSH), the same one used in step 4 |
-| `DEPLOY_USER` | SSH user from steps 2 and 3 |
-| `DEPLOY_PORT` | SSH port (optional, defaults to 22) |
-
-And optionally this **environment variable**:
-
-| Variable | Value |
-| --- | --- |
-| `DEPLOY_HEALTHCHECK_URL` | e.g. `https://ayudapy.org/` |
-
-Recommended in the same page:
-
-- **Deployment branches and tags** → *Selected branches* → `dev` (the default
-  branch, where the workflow file lives). This stops anyone from running a
-  modified copy of the workflow from another branch with these secrets.
-- **Required reviewers** → yourself, if you want each deploy to wait for an
-  approval (it can be approved from the mobile app).
-
-Then delete the `ayudapy_deploy` private key from your computer: it is only
-needed in GitHub.
-
-## Troubleshooting
-
-- **The connection times out**: `DEPLOY_HOST` goes through Cloudflare, or the
-  server's firewall only lets some IPs reach SSH (GitHub's runners use many
-  changing IPs).
-- **`Permission denied (publickey)`**: the public key is not in the right
-  user's `authorized_keys`, or `DEPLOY_USER` is wrong.
-- **`Host key verification failed`**: `DEPLOY_SSH_KNOWN_HOSTS` does not match
-  the server (or the server was reinstalled), or `DEPLOY_HOST`/`DEPLOY_PORT`
-  differ from the ones used with `ssh-keyscan`: repeat step 4.
-- **`command not found` with a long hexadecimal name**: the key has no
-  `command=` in `authorized_keys` (step 3).
-- **`master is now at …, not at the checked …`**: someone merged while the
-  deploy was starting; nothing was deployed. Run the workflow again.
-- **The run hangs until it times out (30 minutes)**: something in the script
-  waits for input, usually `sudo` asking for a password.
-- **`command not found` in the script**: the script relies on something set
-  only in interactive or login shells; use full paths in the script.
+- **Times out connecting**: `DEPLOY_HOST` is not the server's own IP, or the
+  firewall blocks GitHub's IPs.
+- **`Permission denied (publickey)`**: wrong `DEPLOY_USER`, or the key is not
+  in that user's `authorized_keys`.
+- **`Host key verification failed`**: repeat step 6.
+- **`command not found` with a long hexadecimal name**: `command=` is missing
+  in `authorized_keys`.
+- **Hangs for 30 minutes**: something asks for input, usually `sudo`.
