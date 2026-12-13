@@ -178,3 +178,11 @@ class PoolTests(TestCase):
         self.assertEqual("20.000 litros", pool.info)
         with mock_geocoder({"city": "Asunción"}):
             self.assertIsNone(self.make().info)
+
+    def test_saves_without_a_city_when_the_geocoder_is_down(self):
+        """A Nominatim outage must not block saving, as with help requests."""
+        with mock_geocoder(reverse_side_effect=TimeoutError("Nominatim is down")):
+            pool = self.make()
+
+        self.assertIsNotNone(pool.pk)
+        self.assertEqual("", pool.city)

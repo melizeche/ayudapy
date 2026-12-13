@@ -1,0 +1,11 @@
+<nav class="breadcrumb has-arrow-separator" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="{% url 'incident-map' %}">Denuncias</a></li>
+    {% if active == "create" %}<li class="is-active"><a href="#" aria-current="page">Cargar denuncia</a></li>{% endif %}
+  </ul>
+</nav>
+{% if messages %}
+  {% for message in messages %}
+  <div class="notification {% if message.tags == 'error' %}is-danger{% else %}is-success{% endif %} is-light">{{ message }}</div>
+  {% endfor %}
+{% endif %}

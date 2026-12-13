@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% load pipeline %}
+{% block title %}Cargar denuncia | AyudaPy{% endblock %}
+{% block bread %}{% include 'incidents/_nav.html' with active="create" %}{% endblock bread %}
+{% block content %}
+<style>
+  #incident-map { height: 340px; border-radius: 6px; }
+  .drop-zone { border: 2px dashed #b5b5b5; border-radius: 6px; padding: 1rem; text-align: center; color: #7a7a7a; cursor: pointer; }
+  .drop-zone.is-over { border-color: #00d1b2; background: #f0fffc; }
+  .photo-list { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+  .photo-list figure { position: relative; width: 96px; height: 72px; margin: 0; }
+  .photo-list img { width: 96px; height: 72px; object-fit: cover; border-radius: 4px; }
+  .photo-list .delete { position: absolute; top: 2px; right: 2px; }
+  .duplicate { display: flex; gap: .75rem; align-items: center; }
+  .duplicate img { width: 72px; height: 54px; object-fit: cover; border-radius: 4px; }
+  .kinds-field ul { list-style: none; margin: 0; display: flex; gap: 1.25rem; flex-wrap: wrap; }
+  .kinds-field label { font-size: 1.1rem; }
+</style>
+
+<form id="incident-form" enctype="multipart/form-data" method="post" action="{% url 'incident-create' %}" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notification is-danger is-light">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="columns">
+    <div class="column is-5">
+      <div class="field">
+        <label class="label" for="id_raw_text">Mensaje de WhatsApp</label>
+        <div class="control">{{ form.raw_text }}</div>
+        <p class="help">Copiá el mensaje desde WhatsApp Web y pegalo acá. Se completan solos la ubicación, el teléfono y la hora.</p>
+        <p class="help is-warning" id="parse-status" aria-live="polite"></p>
+      </div>
+
+      <div class="field">
+        <label class="label">Fotos</label>
+        <div class="drop-zone" id="drop-zone" tabindex="0">Arrastrá las fotos acá, pegalas con Ctrl+V o tocá para elegirlas</div>
+        <div class="is-hidden">{{ form.photos }}</div>
+        <div class="photo-list" id="photo-list"></div>
+        {% for error in form.photos.errors %}<p class="help is-danger">{{ error }}</p>{% endfor %}
+      </div>
+
+      <div class="field kinds-field">
+        <label class="label">Qué cayó</label>
+        {{ form.kinds }}
+        {% for error in form.kinds.errors %}<p class="help is-danger">{{ error }}</p>{% endfor %}
+      </div>
+
+      <div class="field">
+        <label class="label" for="id_priority">Prioridad</label>
+        <div class="control"><div class="select is-fullwidth">{{ form.priority }}</div></div>
+      </div>
+    </div>
+
+    <div class="column is-7">
+      <div class="field">
+        <label class="label">Ubicación</label>
+        <div id="incident-map" aria-label="Mapa: tocá para marcar dónde está"></div>
+        <p class="help">Tocá el mapa para marcar el lugar, o arrastrá el pin para corregirlo.</p>
+        {{ form.latitude }}{{ form.longitude }}
+        {% for error in form.latitude.errors %}<p class="help is-danger">{{ error }}</p>{% endfor %}
+      </div>
+
+      <div class="notification is-warning is-light is-hidden" id="duplicates">
+        <p><strong>Ya hay denuncias abiertas muy cerca.</strong> Si es la misma, sumá esta a la que ya existe.</p>
+        <div id="duplicate-list"></div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="id_address">Dirección o referencia</label>
+        <div class="control">{{ form.address }}</div>
+      </div>
+      <div class="field">
+        <label class="label" for="id_description">Descripción</label>
+        <div class="control">{{ form.description }}</div>
+      </div>
+      <div class="columns">
+        <div class="column field">
+          <label class="label" for="id_reporter_name">Vecino</label>
+          <div class="control">{{ form.reporter_name }}</div>
+        </div>
+        <div class="column field">
+          <label class="label" for="id_reporter_phone">Teléfono</label>
+          <div class="control">{{ form.reporter_phone }}</div>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="column field">
+          <label class="label" for="id_reported_at">Hora del mensaje</label>
+          <div class="control">{{ form.reported_at }}</div>
+        </div>
+        <div class="column field">
+          <label class="label" for="id_source">Origen</label>
+          <div class="control"><div class="select is-fullwidth">{{ form.source }}</div></div>
+        </div>
+      </div>
+      <div class="field is-grouped">
+        <div class="control"><button class="button is-success" type="submit" name="another" value="1">Guardar y cargar otra</button></div>
+        <div class="control"><button class="button is-success is-outlined" type="submit">Guardar</button></div>
+      </div>
+    </div>
+  </div>
+</form>
+
+{{ map_settings|json_script:"map-settings" }}
+<script>
+  window.INCIDENT_FORM = {
+    parseUrl: "{% url 'incident-parse' %}",
+    duplicatesUrl: "{% url 'incident-duplicates' %}"
+  };
+</script>
+{% javascript 'incident-form.js' %}
+{% endblock content %}

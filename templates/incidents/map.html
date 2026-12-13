@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% load pipeline %}
+{% block title %}Denuncias | AyudaPy{% endblock %}
+{% block bread %}{% include 'incidents/_nav.html' %}{% endblock bread %}
+{% block content %}
+<style>
+  #incident-map { height: 70vh; min-height: 420px; border-radius: 6px; }
+  .incident-list { max-height: 70vh; overflow-y: auto; }
+  .incident-item { cursor: pointer; padding: .6rem; border-bottom: 1px solid #ededed; }
+  .incident-item:hover, .incident-item.is-active { background: #f5f5f5; }
+  .counters .heading { margin-bottom: .2rem; }
+  .incident-pin { border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); text-align: center; line-height: 24px; font-size: 14px; }
+  .incident-popup img { max-width: 220px; border-radius: 4px; display: block; margin-bottom: .4rem; }
+  .filters .field { margin-bottom: .5rem; }
+</style>
+
+<div class="level is-mobile counters" id="counters">
+  <div class="level-item has-text-centered"><div><p class="heading">Abiertas</p><p class="title is-4" data-count="open">–</p></div></div>
+  <div class="level-item has-text-centered"><div><p class="heading">Árboles</p><p class="title is-4" data-count="tree">–</p></div></div>
+  <div class="level-item has-text-centered"><div><p class="heading">Cables</p><p class="title is-4" data-count="wires">–</p></div></div>
+  <div class="level-item has-text-centered"><div><p class="heading">Columnas</p><p class="title is-4" data-count="pole">–</p></div></div>
+  <div class="level-item has-text-centered"><div><p class="heading">Nuevas en la última hora</p><p class="title is-4" data-count="new_last_hour">–</p></div></div>
+  <div class="level-item has-text-centered"><div><p class="heading">Resueltas hoy</p><p class="title is-4" data-count="resolved_today">–</p></div></div>
+</div>
+
+<form class="filters columns is-multiline is-variable is-2" id="filters" method="get" action="{{ page_settings.exportUrl }}">
+  <div class="column is-narrow field">
+    <label class="label is-small">Qué cayó</label>
+    <div class="control">
+      {% for value, label in page_settings.kinds %}
+      <label class="checkbox"><input type="checkbox" name="kinds" value="{{ value }}"> {{ label }}</label>&nbsp;
+      {% endfor %}
+    </div>
+  </div>
+  <div class="column is-narrow field">
+    <label class="label is-small" for="filter-status">Estado</label>
+    <div class="select is-small"><select id="filter-status" name="status">
+      <option value="open">Abiertas</option>
+      <option value="all">Todas</option>
+      {% for value, label in page_settings.statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select></div>
+  </div>
+  <div class="column is-narrow field">
+    <label class="label is-small" for="filter-since">Desde</label>
+    <div class="select is-small"><select id="filter-since" name="since">
+      <option value="48h">Últimas 48 h</option>
+      <option value="7d">Últimos 7 días</option>
+      <option value="all">Todo</option>
+    </select></div>
+  </div>
+  <div class="column is-narrow field">
+    <label class="label is-small" for="filter-priority">Prioridad</label>
+    <div class="select is-small"><select id="filter-priority" name="priority">
+      <option value="">Todas</option>
+      {% for value, label in page_settings.priorities %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select></div>
+  </div>
+  <div class="column is-narrow field">
+    <label class="label is-small">Ver</label>
+    <div class="buttons has-addons">
+      <button type="button" class="button is-small" data-layer="heat">Calor</button>
+      <button type="button" class="button is-small" data-layer="pins">Pines</button>
+    </div>
+  </div>
+  <div class="column field has-text-right">
+    <label class="label is-small">&nbsp;</label>
+    {% if perms.incidents.add_incident %}<a class="button is-success is-small" href="{% url 'incident-create' %}">Cargar denuncia</a>{% endif %}
+    <button type="submit" class="button is-small" formaction="{{ page_settings.exportUrl }}" formmethod="get">Exportar CSV</button>
+  </div>
+</form>
+
+<div class="columns">
+  <div class="column is-8"><div id="incident-map" aria-label="Mapa de denuncias"></div></div>
+  <div class="column is-4">
+    <p class="is-size-7 has-text-grey" id="list-caption">Denuncias en la zona visible del mapa</p>
+    <div class="incident-list" id="incident-list"></div>
+  </div>
+</div>
+
+{{ map_settings|json_script:"map-settings" }}
+{{ page_settings|json_script:"page-settings" }}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js" integrity="sha384-mFKkGiGvT5vo1fEyGCD3hshDdKmW3wzXW/x+fWriYJArD0R3gawT6lMvLboM22c0" crossorigin="anonymous"></script>
+{% javascript 'incident-map.js' %}
+{% endblock content %}
