@@ -57,6 +57,17 @@
 
 <script>
 
+  // Completa el campo de dirección a partir de las coordenadas (geocodificación inversa)
+  function getDireccion(longitude, latitude) {
+    return fetch(`https://geo.cabu.dev/v1/geoinversa/${latitude}/${longitude}`)
+      .then((response) => response.json())
+      .then((data) => {
+        const direccion = data.data;
+        document.getElementById('id_address').value = `${direccion.direccion || ''} ${direccion.localidad || ''} ${direccion.distrito || ''} ${direccion.departamento || ''}`;
+      })
+      .catch(() => {});
+  }
+
   function geoFindMe() {
 
     const status = document.querySelector('#status');
@@ -78,6 +89,7 @@
       status.textContent = '';
 
       document.getElementById('id_location').innerHTML = makePoint(longitude, latitude);
+      getDireccion(longitude, latitude);
 
       maps[0].addControl(
         new L.Control.Fullscreen({
@@ -102,6 +114,7 @@
 
       you.on('dragend', function (e) {
         document.getElementById('id_location').innerHTML = makePoint(e.target._latlng.lng, e.target._latlng.lat);
+        getDireccion(e.target._latlng.lng, e.target._latlng.lat);
       });
 
     }
@@ -149,6 +162,28 @@
       });
       target.querySelector('.modal-background').addEventListener('click',   function() {
           target.classList.remove('is-active');
+      });
+    });
+  });
+
+  // Autocompletar la dirección también cuando el punto se marca o edita
+  // manualmente con las herramientas del mapa (Leaflet.draw).
+  window.addEventListener('map:init', function (e) {
+    const map = e.detail.map;
+
+    map.on('draw:created', function (ev) {
+      if (ev.layer && ev.layer.getLatLng) {
+        const latlng = ev.layer.getLatLng();
+        getDireccion(latlng.lng, latlng.lat);
+      }
+    });
+
+    map.on('draw:edited', function (ev) {
+      ev.layers.eachLayer(function (layer) {
+        if (layer.getLatLng) {
+          const latlng = layer.getLatLng();
+          getDireccion(latlng.lng, latlng.lat);
+        }
       });
     });
   });
