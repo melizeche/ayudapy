@@ -62,7 +62,7 @@ the line that pulls master, for example:
 
 ```
 # before
-git pull origin master
+git pull --ff-only origin master
 # after: the checked commit when run from GitHub, master's tip when run by hand
 git fetch origin master
 git merge --ff-only "${DEPLOY_SHA:-FETCH_HEAD}"
@@ -74,9 +74,23 @@ be deployed, and the run would then fail with "The checkout is at …, not at
 the checked …", after the deploy has happened.
 
 The deploy runs without a terminal and without a login shell, so the script
-must not ask for anything (if it uses `sudo`, allow those commands without a
-password in `sudoers`) and must not rely on `~/.bashrc` or `~/.profile` (use
-full paths, or set `PATH` at the top of the script).
+must not rely on `~/.bashrc` or `~/.profile` (use full paths, or set `PATH` at
+the top of the script) and must not ask for anything:
+
+- `sudo` must not ask for a password. Allow only the commands the script runs,
+  with `sudo visudo -f /etc/sudoers.d/ayudapy-deploy`:
+
+  ```
+  USER ALL=(root) NOPASSWD: /usr/bin/systemctl reload ayudapy.service
+  ```
+
+  (`command -v systemctl` gives the path.) Check it with
+  `sudo -k; sudo -n systemctl reload ayudapy.service && echo ok`.
+- `git` must reach GitHub without a passphrase or an SSH agent (the deploy key
+  forwards none). Check it with
+  `SSH_AUTH_SOCK= git -C /path/to/ayudapy ls-remote origin master`. If it
+  asks for anything, and since the repository is public, fetch over HTTPS:
+  `git -C /path/to/ayudapy remote set-url origin https://github.com/melizeche/ayudapy.git`.
 
 ### 3. Authorize the key on the server
 
@@ -97,7 +111,7 @@ commit, which is not a command the server can run on its own.
 Get only the Ed25519 key, on the port the deploy uses:
 
 ```
-ssh-keyscan -t ed25519 -p 22 your.server.example > host_key
+ssh-keyscan -t ed25519 -p 22 SERVER_IP > host_key
 ssh-keygen -lf host_key
 ```
 
@@ -122,7 +136,7 @@ Add these **environment secrets**:
 | --- | --- |
 | `DEPLOY_SSH_KEY` | Contents of `ayudapy_deploy` (the private key) |
 | `DEPLOY_SSH_KNOWN_HOSTS` | The line in `host_key` from step 4 |
-| `DEPLOY_HOST` | Server hostname or IP, the same one used in step 4 |
+| `DEPLOY_HOST` | The server's own IP or a hostname not proxied by Cloudflare (`ayudapy.org` points to Cloudflare, which does not carry SSH), the same one used in step 4 |
 | `DEPLOY_USER` | SSH user from steps 2 and 3 |
 | `DEPLOY_PORT` | SSH port (optional, defaults to 22) |
 
@@ -145,6 +159,9 @@ needed in GitHub.
 
 ## Troubleshooting
 
+- **The connection times out**: `DEPLOY_HOST` goes through Cloudflare, or the
+  server's firewall only lets some IPs reach SSH (GitHub's runners use many
+  changing IPs).
 - **`Permission denied (publickey)`**: the public key is not in the right
   user's `authorized_keys`, or `DEPLOY_USER` is wrong.
 - **`Host key verification failed`**: `DEPLOY_SSH_KNOWN_HOSTS` does not match
