@@ -8,12 +8,14 @@ import os
 import re
 import shutil
 import tempfile
+from datetime import timedelta
 from unittest import skipUnless
 
 from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.db import connections
 from django.test import override_settings, tag
+from django.utils import timezone
 
 from core.tests.helpers import make_image
 from core.tests.test_e2e import BLANK_TILE, sync_playwright
@@ -24,8 +26,11 @@ if sync_playwright:
     from playwright.sync_api import expect
 
 MEDIA = tempfile.mkdtemp()
+# Sent an hour ago, so it stays inside the map's default "last 48 hours" filter.
+SENT = timezone.localtime() - timedelta(hours=1)
 MESSAGE = (
-    "[18:42, 11/12/2026] +595 981 123456: Cayó un árbol sobre los cables, corta la calle "
+    f"[{SENT:%H:%M}, {SENT.day}/{SENT.month}/{SENT.year}] +595 981 123456: "
+    "Cayó un árbol sobre los cables, corta la calle "
     "https://maps.google.com/?q=-25.2637,-57.5759"
 )
 
