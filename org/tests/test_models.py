@@ -1,9 +1,38 @@
 """Tests for the ``org`` models (donation centers, volunteers, pools)."""
 from django.contrib.auth.models import User
 from django.test import TestCase
+from geopy.exc import GeocoderUnavailable
 
 from core.tests.helpers import ASUNCION, mock_geocoder
 from org.models import DEP, DonationCenter, Organization, Pool, Profile
+
+NOMINATIM_TIMEOUT = GeocoderUnavailable("ReadTimeoutError: read timeout=1")
+
+
+class GeocoderFailureMixin:
+    """Saving must not depend on Nominatim answering. ``make()`` builds the model."""
+
+    def test_a_new_record_is_saved_without_a_city_when_the_geocoder_fails(self):
+        with mock_geocoder(reverse_side_effect=NOMINATIM_TIMEOUT):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                record = self.make()
+
+        record.refresh_from_db()
+        self.assertEqual("", record.city)
+        self.assertEqual("", record.city_code)
+
+    def test_an_existing_record_keeps_its_city_when_the_geocoder_fails(self):
+        with mock_geocoder({"city": "Asunción"}):
+            record = self.make()
+        record.address = "Otra dirección 456"
+        with mock_geocoder(reverse_side_effect=NOMINATIM_TIMEOUT):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                record.save()
+
+        record.refresh_from_db()
+        self.assertEqual("Otra dirección 456", record.address)
+        self.assertEqual("Asunción", record.city)
+        self.assertEqual("Asuncion", record.city_code)
 
 
 class OrganizationTests(TestCase):
@@ -11,7 +40,7 @@ class OrganizationTests(TestCase):
         self.assertEqual("Cruz Roja", str(Organization.objects.create(name="Cruz Roja")))
 
 
-class DonationCenterTests(TestCase):
+class DonationCenterTests(GeocoderFailureMixin, TestCase):
     def make(self, **kwargs):
         kwargs.setdefault("name", "Centro de acopio")
         kwargs.setdefault("phone", "0981 123 456")
@@ -102,7 +131,7 @@ class DonationCenterTests(TestCase):
         self.assertEqual("Centros de Donación", DonationCenter._meta.verbose_name_plural)
 
 
-class ProfileTests(TestCase):
+class ProfileTests(GeocoderFailureMixin, TestCase):
     def make(self, **kwargs):
         kwargs.setdefault("user", User.objects.create_user("voluntario", password="secret"))
         kwargs.setdefault("name", "Ana Giménez")
@@ -133,7 +162,7 @@ class ProfileTests(TestCase):
         self.assertEqual(profile, user.profile)
 
 
-class PoolTests(TestCase):
+class PoolTests(GeocoderFailureMixin, TestCase):
     def make(self, **kwargs):
         kwargs.setdefault("name", "Carlos Benítez")
         kwargs.setdefault("phone", "0981 123 456")

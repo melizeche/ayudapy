@@ -66,10 +66,31 @@ class HelpRequestGeocodingTests(GeocodedTestCase):
 
     def test_geocoder_failure_does_not_break_saving(self):
         self.use_geocoder(reverse_side_effect=OSError("Nominatim is down"))
-        with self.assertLogs("core.models", level="ERROR") as logs:
+        with self.assertLogs("core.geocoding", level="ERROR") as logs:
             help_request = make_help_request()
         self.assertEqual(help_request.city, "")
         self.assertIn("Geolocator unavailable", logs.output[0])
+
+    def test_geocoder_failure_keeps_the_city_of_an_existing_request(self):
+        help_request = make_help_request()
+        self.use_geocoder(reverse_side_effect=OSError("Nominatim is down"))
+        help_request.title = "Título editado"
+        with self.assertLogs("core.geocoding", level="ERROR"):
+            help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual("Título editado", help_request.title)
+        self.assertEqual("Asunción", help_request.city)
+        self.assertEqual("Asuncion", help_request.city_code)
+
+    def test_no_city_at_the_new_location_empties_the_city(self):
+        help_request = make_help_request()
+        self.use_geocoder({"country": "Paraguay"})
+        help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual("", help_request.city)
+        self.assertEqual("", help_request.city_code)
 
 
 class HelpRequestSaveTests(GeocodedTestCase):
