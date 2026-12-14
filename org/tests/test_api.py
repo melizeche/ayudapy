@@ -7,7 +7,7 @@ from django.test import TestCase
 
 from core.tests.helpers import ASUNCION, ENCARNACION
 from org.models import DonationCenter
-from org.tests.test_views import make_donation_center
+from org.tests.test_views import make_donation_center, make_donation_centers
 
 CENTERS_URL = "/api/v1/donationcenters/"
 CENTERS_GEO_URL = "/api/v1/donationcentersgeo/"
@@ -57,8 +57,7 @@ class DonationCenterApiTests(TestCase):
         self.assertEqual([newer.pk, older.pk], [c["id"] for c in results])
 
     def test_pages_at_twenty_five_results(self):
-        for index in range(26):
-            make_donation_center(name=f"Centro {index}")
+        make_donation_centers(26)
         body = self.client.get(CENTERS_URL).json()
         self.assertEqual(26, body["count"])
         self.assertEqual(25, len(body["results"]))
@@ -122,8 +121,7 @@ class DonationCenterGeoApiTests(TestCase):
         self.assertEqual(center.pk, feature["properties"]["pk"])
 
     def test_is_not_paginated(self):
-        for index in range(26):
-            make_donation_center(name=f"Centro {index}")
+        make_donation_centers(26)
         self.assertEqual(26, len(self.client.get(CENTERS_GEO_URL).json()["features"]))
 
     def test_hides_inactive_centers(self):

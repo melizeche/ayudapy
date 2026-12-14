@@ -64,7 +64,7 @@ db.sqlite3
 media/
 gunicorn_start.sh
 conf/.env
-
+.DS_Store
 # Docker bind mounts
 db-data
 

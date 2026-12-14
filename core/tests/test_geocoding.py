@@ -15,6 +15,17 @@ class GetCityTests(SimpleTestCase):
         self.assertEqual(3, geolocator.call_args.kwargs["timeout"])
         geolocator.return_value.reverse.assert_called_once_with("-25.2637, -57.5759", language="es")
 
+    def test_prefers_city_then_town_then_locality(self):
+        cases = [
+            ({"city": "Asunción", "town": "Luque", "locality": "Areguá"}, "Asunción"),
+            ({"town": "Luque", "locality": "Areguá"}, "Luque"),
+            ({"locality": "Areguá"}, "Areguá"),
+            ({"country": "Paraguay"}, ""),
+        ]
+        for address, expected in cases:
+            with self.subTest(address=address), mock_geocoder(address):
+                self.assertEqual(expected, get_city(ASUNCION))
+
     def test_no_result_at_all_is_an_empty_string(self):
         """``reverse()`` returns ``None`` when Nominatim finds nothing there."""
         with mock_geocoder() as geolocator:
