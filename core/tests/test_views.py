@@ -1,11 +1,13 @@
 """Tests for the ``core`` views (public site pages)."""
 import base64
+import datetime
 import json
 from unittest import mock
 
 from django.contrib.auth.models import User as AuthUser
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.models import Category, FrequentAskedQuestion, HelpRequest, HelpRequestOwner, User
 from core.tests.helpers import GeocodedTestCase, make_help_request, make_help_requests
@@ -22,7 +24,7 @@ class HomeViewTests(TestCase):
         self.assertEqual(200, response.status_code)
         self.assertTemplateUsed(response, "home.html")
 
-    def test_donation_centers_button_needs_an_active_center(self):
+    def test_donation_centers_button_needs_a_visible_center(self):
         self.assertNotContains(self.client.get(reverse("home")), 'href="/donaciones"')
 
         center = make_donation_center(active=False)
@@ -30,6 +32,9 @@ class HomeViewTests(TestCase):
 
         DonationCenter.objects.filter(pk=center.pk).update(active=True)
         self.assertContains(self.client.get(reverse("home")), 'href="/donaciones"')
+
+        DonationCenter.objects.filter(pk=center.pk).update(end_date=timezone.localdate() - datetime.timedelta(days=1))
+        self.assertNotContains(self.client.get(reverse("home")), 'href="/donaciones"')
 
     @override_settings(SHOW_DONATION_CENTERS=False)
     def test_donation_centers_button_can_be_turned_off(self):
