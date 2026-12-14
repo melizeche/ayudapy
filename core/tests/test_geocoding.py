@@ -60,3 +60,15 @@ class GetCityTests(SimpleTestCase):
             geolocator.return_value.reverse.return_value = mock.Mock(raw=None)
             with self.assertLogs("core.geocoding", level="ERROR"):
                 self.assertIsNone(get_city(ASUNCION))
+
+    def test_a_malformed_address_counts_as_a_failure(self):
+        for address in ("Asunción, Paraguay", ["Asunción"]):
+            with self.subTest(address=address):
+                with mock_geocoder(address):
+                    with self.assertLogs("core.geocoding", level="ERROR"):
+                        self.assertIsNone(get_city(ASUNCION))
+
+    def test_a_city_that_is_not_text_counts_as_a_failure(self):
+        with mock_geocoder({"city": 123}):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                self.assertIsNone(get_city(ASUNCION))

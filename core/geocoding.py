@@ -23,21 +23,40 @@ def get_city(point):
     try:
         location = geolocator.reverse(f"{lat}, {lon}", language="es")
         address = location.raw.get("address") if location else None
+        if not address:
+            return ""
+        city = address.get("city") or address.get("town") or address.get("locality") or ""
+        if not isinstance(city, str):
+            raise TypeError(f"city is not a string: {city!r}")
+        return city
     except Exception as e:
         logger.error(f"Geolocator unavailable: {repr(e)}")
         return None
-    if not address:
-        return ""
-    return address.get("city") or address.get("town") or address.get("locality") or ""
+
+
+def _stored_location(instance):
+    """The location saved in the database for ``instance``, or ``None`` if it is new."""
+    if instance._state.adding or instance.pk is None:
+        return None
+    return type(instance)._default_manager.filter(pk=instance.pk).values_list("location", flat=True).first()
 
 
 def update_city(instance):
     """Set ``instance.city`` and ``instance.city_code`` from its location.
 
-    If Nominatim fails they are left as they are: empty on a new record, the
-    previous values on an existing one.
+    Nominatim is only asked for new records, when the location changed, or when
+    the city is still missing. If it fails, a record that was not moved keeps
+    its city; a new or moved one is left without one.
     """
+    stored = _stored_location(instance)
+    unchanged = stored is not None and stored == instance.location
+    if unchanged and instance.city:
+        return
+
     city = get_city(instance.location)
-    if city is not None:
-        instance.city = city
-        instance.city_code = city_to_code(city)
+    if city is None:
+        if unchanged:
+            return
+        city = ""
+    instance.city = city
+    instance.city_code = city_to_code(city)

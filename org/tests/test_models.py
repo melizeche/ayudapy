@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from geopy.exc import GeocoderUnavailable
 
-from core.tests.helpers import ASUNCION, mock_geocoder
+from core.tests.helpers import ASUNCION, ENCARNACION, mock_geocoder
 from org.models import DEP, DonationCenter, Organization, Pool, Profile
 
 NOMINATIM_TIMEOUT = GeocoderUnavailable("ReadTimeoutError: read timeout=1")
@@ -21,18 +21,42 @@ class GeocoderFailureMixin:
         self.assertEqual("", record.city)
         self.assertEqual("", record.city_code)
 
-    def test_an_existing_record_keeps_its_city_when_the_geocoder_fails(self):
+    def test_editing_without_moving_the_point_does_not_ask_nominatim(self):
         with mock_geocoder({"city": "Asunción"}):
             record = self.make()
         record.address = "Otra dirección 456"
+        with mock_geocoder(reverse_side_effect=NOMINATIM_TIMEOUT) as geolocator:
+            record.save()
+
+        geolocator.return_value.reverse.assert_not_called()
+        record.refresh_from_db()
+        self.assertEqual("Otra dirección 456", record.address)
+        self.assertEqual("Asunción", record.city)
+        self.assertEqual("Asuncion", record.city_code)
+
+    def test_moving_the_point_updates_the_city(self):
+        with mock_geocoder({"city": "Asunción"}):
+            record = self.make()
+        record.location = ENCARNACION
+        with mock_geocoder({"city": "Encarnación"}):
+            record.save()
+
+        record.refresh_from_db()
+        self.assertEqual("Encarnación", record.city)
+        self.assertEqual("Encarnacion", record.city_code)
+
+    def test_moving_the_point_while_the_geocoder_fails_empties_the_city(self):
+        with mock_geocoder({"city": "Asunción"}):
+            record = self.make()
+        record.location = ENCARNACION
         with mock_geocoder(reverse_side_effect=NOMINATIM_TIMEOUT):
             with self.assertLogs("core.geocoding", level="ERROR"):
                 record.save()
 
         record.refresh_from_db()
-        self.assertEqual("Otra dirección 456", record.address)
-        self.assertEqual("Asunción", record.city)
-        self.assertEqual("Asuncion", record.city_code)
+        self.assertEqual(ENCARNACION, record.location)
+        self.assertEqual("", record.city)
+        self.assertEqual("", record.city_code)
 
 
 class OrganizationTests(TestCase):
