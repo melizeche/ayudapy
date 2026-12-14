@@ -197,6 +197,9 @@ REST_FRAMEWORK = {
 TELEGRAM_BOT_TOKEN = env('TELEGRAM_BOT_TOKEN', default='')
 TELEGRAM_CHAT_ID = env('TELEGRAM_CHAT_ID', default='')
 
+# Nominatim blocks generic user agents; its usage policy asks for one that identifies the site.
+NOMINATIM_USER_AGENT = env('NOMINATIM_USER_AGENT', default='ayudapy.org (https://ayudapy.org)')
+
 # Show the "Donation Centers" button on the home page (only when there are active centers).
 SHOW_DONATION_CENTERS = env.bool('SHOW_DONATION_CENTERS', default=True)
 

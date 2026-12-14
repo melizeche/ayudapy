@@ -1,6 +1,7 @@
 """Reverse geocoding with Nominatim, shared by every model that stores a city."""
 import logging
 
+from django.conf import settings
 from geopy.geocoders import Nominatim
 
 from core.utils import city_to_code
@@ -18,7 +19,7 @@ def get_city(point):
     Returns ``""`` when Nominatim answers but names no city there, and ``None``
     when Nominatim could not be asked (timeout, outage, unexpected answer).
     """
-    geolocator = Nominatim(user_agent="ayudapy", timeout=GEOCODER_TIMEOUT)
+    geolocator = Nominatim(user_agent=settings.NOMINATIM_USER_AGENT, timeout=GEOCODER_TIMEOUT)
     lon, lat = point.coords
     try:
         location = geolocator.reverse(f"{lat}, {lon}", language="es")
