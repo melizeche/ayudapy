@@ -20,11 +20,13 @@ class DonationCenterAdmin(LeafletGeoAdmin):
     list_display = (
         "id",
         "name",
+        "contact_name",
         "phone",
         "active",
+        "end_date",
         "city",
     )
-    search_fields = ["name", "city", "phone"]
+    search_fields = ["name", "contact_name", "description", "city", "phone"]
     actions = [deactivate, activate]
 
 

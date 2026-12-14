@@ -4,10 +4,12 @@ Donation centers are curated: only users holding ``org.add_donationcenter`` may
 publish one, while the listings themselves are public.
 """
 import base64
+import datetime
 
 from django.contrib.auth.models import Permission, User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from geopy.exc import GeocoderUnavailable
 
 from core.tests.helpers import ASUNCION, ENCARNACION, mock_geocoder
@@ -57,7 +59,7 @@ class DonationFormViewTests(DonationPermissionTestCase):
         self.assertEqual(200, response.status_code)
         self.assertTemplateUsed(response, "donation_center/create.html")
         self.assertEqual(
-            ["name", "phone", "location", "address"],
+            ["name", "description", "contact_name", "phone", "schedule", "location", "address", "source_url", "end_date"],
             list(response.context["form"].fields),
         )
 
@@ -81,6 +83,27 @@ class DonationFormViewTests(DonationPermissionTestCase):
         )
         self.assertEqual("Asunción", center.city)
         self.assertEqual("0981123456", center.phone)
+
+    def test_a_post_saves_the_optional_details(self):
+        self.login_with_permission()
+        data = {
+            "name": "Centro de acopio",
+            "description": "Ropa y alimentos no perecederos",
+            "contact_name": "Ana Giménez",
+            "schedule": "Lunes a viernes de 8 a 17",
+            "source_url": "https://example.com/campania",
+            "end_date": "2026-12-31",
+            "address": "Calle Palma 123",
+            "location": WKT_ASUNCION,
+        }
+
+        with mock_geocoder({"city": "Asunción"}):
+            self.client.post(self.url, data)
+
+        center = DonationCenter.objects.get()
+        self.assertEqual("Ana Giménez", center.contact_name)
+        self.assertEqual("Lunes a viernes de 8 a 17", center.schedule)
+        self.assertEqual(datetime.date(2026, 12, 31), center.end_date)
 
     def test_a_post_without_a_phone_number_is_accepted(self):
         """``phone`` is optional on the form, so it must be optional on save."""
@@ -141,6 +164,24 @@ class ViewDonationCenterTests(TestCase):
         self.assertTemplateUsed(response, "donation_center/details.html")
         self.assertEqual(center.pk, response.context["donation_center"].pk)
         self.assertEqual("Centro de acopio", response.context["name"])
+
+    def test_shows_the_details(self):
+        center = make_donation_center(
+            description="Ropa y frazadas",
+            contact_name="Ana Giménez",
+            schedule="Mañana y tarde",
+            source_url="https://example.com/campania",
+        )
+
+        response = self.client.get(reverse("donaciones-detail", args=[center.pk]))
+
+        for text in ["Ropa y frazadas", "Ana Giménez", "Mañana y tarde", "https://example.com/campania"]:
+            self.assertContains(response, text)
+
+    def test_warns_when_the_campaign_has_ended(self):
+        center = make_donation_center(end_date=timezone.localdate() - datetime.timedelta(days=1))
+        response = self.client.get(reverse("donaciones-detail", args=[center.pk]))
+        self.assertContains(response, "dejó de recibir donaciones")
 
     def test_unknown_center_returns_404(self):
         self.assertEqual(404, self.client.get(reverse("donaciones-detail", args=[99999])).status_code)
