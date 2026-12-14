@@ -8,7 +8,14 @@ from unittest import mock
 from django.test import TestCase, override_settings
 
 from core.models import Category, FrequentAskedQuestion, HelpRequest
-from core.tests.helpers import ASUNCION, GeocodedTestCase, make_help_request, make_image
+from core.tests.helpers import (
+    ASUNCION,
+    ENCARNACION,
+    GeocodedTestCase,
+    make_help_request,
+    make_image,
+    mock_geocoder,
+)
 
 
 class CategoryTests(TestCase):
@@ -66,10 +73,53 @@ class HelpRequestGeocodingTests(GeocodedTestCase):
 
     def test_geocoder_failure_does_not_break_saving(self):
         self.use_geocoder(reverse_side_effect=OSError("Nominatim is down"))
-        with self.assertLogs("core.models", level="ERROR") as logs:
+        with self.assertLogs("core.geocoding", level="ERROR") as logs:
             help_request = make_help_request()
         self.assertEqual(help_request.city, "")
         self.assertIn("Geolocator unavailable", logs.output[0])
+
+    def test_editing_without_moving_the_point_does_not_ask_nominatim(self):
+        help_request = make_help_request()
+        help_request.upvotes += 1
+        with mock_geocoder({"city": "Luque"}) as geolocator:
+            help_request.save()
+
+        geolocator.return_value.reverse.assert_not_called()
+        help_request.refresh_from_db()
+        self.assertEqual("Asunción", help_request.city)
+
+    def test_moving_the_point_updates_the_city(self):
+        help_request = make_help_request()
+        help_request.location = ENCARNACION
+        with mock_geocoder({"city": "Encarnación"}):
+            help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual("Encarnación", help_request.city)
+        self.assertEqual("Encarnacion", help_request.city_code)
+
+    def test_moving_the_point_while_the_geocoder_fails_empties_the_city(self):
+        """The old city would be wrong for the new point."""
+        help_request = make_help_request()
+        help_request.location = ENCARNACION
+        with mock_geocoder(reverse_side_effect=OSError("Nominatim is down")):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual(ENCARNACION, help_request.location)
+        self.assertEqual("", help_request.city)
+        self.assertEqual("", help_request.city_code)
+
+    def test_a_missing_city_is_looked_up_again_on_the_next_save(self):
+        with mock_geocoder(reverse_side_effect=OSError("Nominatim is down")):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                help_request = make_help_request()
+        help_request.upvotes += 1
+        help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual("Asunción", help_request.city)
 
 
 class HelpRequestSaveTests(GeocodedTestCase):

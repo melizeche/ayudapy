@@ -8,6 +8,7 @@ import base64
 from django.contrib.auth.models import Permission, User
 from django.test import TestCase
 from django.urls import reverse
+from geopy.exc import GeocoderUnavailable
 
 from core.tests.helpers import ASUNCION, ENCARNACION, mock_geocoder
 from org.models import DonationCenter
@@ -94,6 +95,19 @@ class DonationFormViewTests(DonationPermissionTestCase):
         # The model field is null=True, so Django maps the empty input to None.
         self.assertIsNone(center.phone)
         self.assertEqual("Asunción", center.city)
+
+    def test_a_post_is_saved_even_if_the_geocoder_times_out(self):
+        self.login_with_permission()
+        data = {"name": "Centro de acopio", "address": "Calle Palma 123", "location": WKT_ASUNCION}
+
+        timeout = GeocoderUnavailable("ReadTimeoutError: read timeout=1")
+        with mock_geocoder(reverse_side_effect=timeout):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                response = self.client.post(self.url, data)
+
+        center = DonationCenter.objects.get()
+        self.assertEqual(302, response.status_code)
+        self.assertEqual("", center.city)
 
     def test_an_invalid_post_redisplays_the_form(self):
         self.login_with_permission()
