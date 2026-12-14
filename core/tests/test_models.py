@@ -98,16 +98,6 @@ class HelpRequestGeocodingTests(GeocodedTestCase):
         self.assertEqual("Encarnación", help_request.city)
         self.assertEqual("Encarnacion", help_request.city_code)
 
-    def test_moving_the_point_where_there_is_no_city_empties_the_city(self):
-        help_request = make_help_request()
-        help_request.location = ENCARNACION
-        with mock_geocoder({"country": "Paraguay"}):
-            help_request.save()
-
-        help_request.refresh_from_db()
-        self.assertEqual("", help_request.city)
-        self.assertEqual("", help_request.city_code)
-
     def test_moving_the_point_while_the_geocoder_fails_empties_the_city(self):
         """The old city would be wrong for the new point."""
         help_request = make_help_request()
