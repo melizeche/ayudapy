@@ -7,7 +7,7 @@ import base64
 import datetime
 
 from django.contrib.auth.models import Permission, User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from geopy.exc import GeocoderUnavailable
@@ -165,11 +165,29 @@ class DonationFormViewTests(DonationPermissionTestCase):
         self.assertEqual(0, DonationCenter.objects.count())
 
 
-class DonarInfoTests(TestCase):
-    def test_anonymous_visitors_see_the_page(self):
+@override_settings(DONATION_CENTER_FORM_URL="https://forms.gle/ejemplo")
+class DonarInfoTests(DonationPermissionTestCase):
+    def test_anonymous_visitors_see_the_page_with_the_form_link(self):
         response = self.client.get("/donar")
         self.assertEqual(200, response.status_code)
         self.assertTemplateUsed(response, "donation_center/info.html")
+        self.assertContains(response, "https://forms.gle/ejemplo")
+        self.assertNotContains(response, 'href="/ceder"')
+
+    def test_users_with_permission_get_the_registration_button(self):
+        self.login_with_permission()
+        response = self.client.get("/donar")
+        self.assertContains(response, 'href="/ceder"')
+        self.assertNotContains(response, "https://forms.gle/ejemplo")
+
+    def test_links_to_the_map_only_when_there_are_visible_centers(self):
+        self.assertNotContains(self.client.get("/donar"), 'href="/donaciones"')
+        make_donation_center()
+        self.assertContains(self.client.get("/donar"), 'href="/donaciones"')
+
+    @override_settings(DONATION_CENTER_FORM_URL="")
+    def test_without_a_form_url_it_points_to_contact(self):
+        self.assertContains(self.client.get("/donar"), 'href="/contacto"')
 
 
 class ViewDonationCenterTests(TestCase):

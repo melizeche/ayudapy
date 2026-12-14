@@ -13,7 +13,19 @@ from .forms import DonationForm
 from .models import DonationCenter
 from core.utils import text_to_image, image_to_base64
 
+from django.conf import settings
 from django.contrib.auth.decorators import permission_required
+
+
+def donar_info(request):
+    context = {
+        "show_donation_centers": (
+            settings.SHOW_DONATION_CENTERS and DonationCenter.objects.visible().exists()
+        ),
+        "can_add_center": request.user.has_perm("org.add_donationcenter"),
+        "donation_center_form_url": settings.DONATION_CENTER_FORM_URL,
+    }
+    return render(request, "donation_center/info.html", context)
 
 
 @permission_required('org.add_donationcenter')

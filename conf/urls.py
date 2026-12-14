@@ -32,7 +32,7 @@ urlpatterns = [
     path('emergencia/<slug:slug>', core_views.view_emergency, name='emergency-detail'),
     # donations
     path('ceder', org_views.donation_form, name="donation-form"),
-    path('donar', TemplateView.as_view(template_name="donation_center/info.html")),
+    path('donar', org_views.donar_info, name='donar-info'),
     path('donaciones', org_views.list_donation),
     path('donaciones_ciudad/<slug:city>', org_views.list_donation_by_city, name='donation-by-city'),
     path('donaciones/<int:id>', org_views.view_donation_center, name='donaciones-detail'),
