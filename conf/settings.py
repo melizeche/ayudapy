@@ -5,6 +5,7 @@ https://docs.djangoproject.com/en/2.2/ref/settings/
 """
 
 import os
+import sys
 import environ
 env = environ.Env(
     # set casting, default value
@@ -272,9 +273,15 @@ PIPELINE = {
     'JS_COMPRESSOR': 'pipeline.compressors.yuglify.YuglifyCompressor'
 }
 
+# The manifest storage adds a content hash to each file name, so browsers and
+# Cloudflare fetch the new file after a deploy. It needs collectstatic to have run,
+# which the tests don't do, so they keep the plain storage.
+TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
-    'staticfiles': {'BACKEND': 'pipeline.storage.PipelineStorage'},
+    'staticfiles': {
+        'BACKEND': 'pipeline.storage.PipelineStorage' if TESTING else 'pipeline.storage.PipelineManifestStorage'
+    },
 }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
