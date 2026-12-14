@@ -14,14 +14,6 @@ from .models import DonationCenter
 from core.utils import text_to_image, image_to_base64
 
 from django.contrib.auth.decorators import permission_required
-from django.utils.decorators import method_decorator
-
-from django.views.generic import TemplateView
-
-
-@method_decorator(permission_required("org.add_donationcenter"), name="dispatch")
-class RestrictedView(TemplateView):
-    template_name = "donation_center/info.html"
 
 
 @permission_required('org.add_donationcenter')

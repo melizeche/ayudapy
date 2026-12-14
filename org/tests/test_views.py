@@ -165,13 +165,8 @@ class DonationFormViewTests(DonationPermissionTestCase):
         self.assertEqual(0, DonationCenter.objects.count())
 
 
-class RestrictedViewTests(DonationPermissionTestCase):
-    def test_anonymous_visitors_are_refused(self):
-        response = self.client.get("/donar")
-        self.assertEqual(302, response.status_code)
-
-    def test_an_authorised_user_sees_the_page(self):
-        self.login_with_permission()
+class DonarInfoTests(TestCase):
+    def test_anonymous_visitors_see_the_page(self):
         response = self.client.get("/donar")
         self.assertEqual(200, response.status_code)
         self.assertTemplateUsed(response, "donation_center/info.html")

@@ -12,7 +12,6 @@ from django.views.generic import TemplateView
 from conf import api_urls
 from core import views as core_views
 from org import views as org_views
-from org.views import RestrictedView
 
 urlpatterns = [
     path('admin/', include('admin_honeypot.urls', namespace='admin_honeypot')),
@@ -33,7 +32,7 @@ urlpatterns = [
     path('emergencia/<slug:slug>', core_views.view_emergency, name='emergency-detail'),
     # donations
     path('ceder', org_views.donation_form, name="donation-form"),
-    path('donar', RestrictedView.as_view()),
+    path('donar', TemplateView.as_view(template_name="donation_center/info.html")),
     path('donaciones', org_views.list_donation),
     path('donaciones_ciudad/<slug:city>', org_views.list_donation_by_city, name='donation-by-city'),
     path('donaciones/<int:id>', org_views.view_donation_center, name='donaciones-detail'),
