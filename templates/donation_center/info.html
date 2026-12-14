@@ -21,23 +21,31 @@
   <div class="column">
     <div class="tile is-ancestor center">
         <div class="tile is-5 is-vertical is-parent">
+            <div class="tile is-child box">
+                <p class="title">¿Querés donar?</p>
+                {% if show_donation_centers %}
+                <p class="has-text-justified">Buscá un centro de donación cerca tuyo en el <a href="/donaciones">mapa de centros</a>. En cada centro vas a ver qué reciben, en qué días y horarios, y un contacto. Antes de ir, conviene escribirles para confirmar que todavía necesitan lo que pensás llevar.</p>
+                <p class="has-text-justified">También podés ayudar directamente a una persona: mirá los <a href="/pedidos">pedidos de ayuda</a> cerca tuyo.</p>
+                {% else %}
+                <p class="has-text-justified">Podés ayudar directamente a una persona: mirá los <a href="/pedidos">pedidos de ayuda</a> cerca tuyo.</p>
+                {% endif %}
+            </div>
             <div class="tile is-child notification is-danger">
                 <p class="title">Importante</p>
-                <p class="has-text-justified">Esta es una plataforma ciudadana que depende totalmente de la buena voluntad de la gente. No hay garantías de recibir ayuda sí o sí.
-            La información que uno carga va a ser 100% de acceso público.</p> <a href="/legal">Más info acá</a>
+                <p class="has-text-justified">AyudaPy es una plataforma ciudadana: no recibimos ni administramos donaciones. Solo mostramos la información que cargan los centros y las personas.</p>
+                <a href="/legal">Más info acá</a>
             </div>
             <div class="tile is-child is-warning box">
-                <p class="title">¿Cómo funciona?</p>
-                <p class="has-text-justified">Tenés que cargar tu datos: nombre, teléfono de contacto, ciudad, ubicación y qué necesitás.</p>
-                <p class="has-text-justified"><b>AyudaPy</b> te permite poder compartir tu pedido de ayuda para que más gente lo vea, así como ofrecer a la gente que quiere ayudar una interfaz para buscar a los que necesitan</p>
-            </div>
-            <div class="tile is-child">
-                <a href="/ceder">
-                    <button class="button is-success is-large is-fullwidth is-size-5 has-text-weight-bold">
-                    <span>OK entiendo, quiero continuar </span>
-                    <span class="icon is-medium"><i class="fas fa-thumbs-up is-le"></i></span>
-                    </button>
-                </a>
+                <p class="title">¿Tenés un centro de acopio?</p>
+                {% if can_add_center %}
+                <p class="has-text-justified">Cargá los datos del centro para que aparezca en el mapa.</p>
+                <br>
+                <a href="/ceder" class="button is-success is-fullwidth has-text-weight-bold">Registrar un centro</a>
+                {% elif donation_center_form_url %}
+                <p class="has-text-justified">Si tu organización, parroquia o comisión vecinal recibe donaciones, completá <a href="{{ donation_center_form_url }}" target="_blank" rel="noopener">este formulario</a> y lo publicamos en el mapa después de revisarlo.</p>
+                {% else %}
+                <p class="has-text-justified">Si tu organización, parroquia o comisión vecinal recibe donaciones, <a href="/contacto">escribinos</a> y lo publicamos en el mapa después de revisarlo.</p>
+                {% endif %}
             </div>
         </div>
     </div>
