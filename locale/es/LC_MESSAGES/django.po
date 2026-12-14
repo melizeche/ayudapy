@@ -296,6 +296,54 @@ msgstr ""
 msgid "The source code is distributed under the license"
 msgstr "El código está distribuido fuente bajo la licencia"
 
+#: templates/footer/footer.html:10 templates/footer/legal.html:104
+msgid "Privacy policy"
+msgstr "Política de privacidad"
+
+#: templates/footer/legal.html:106
+msgid ""
+"To publish a help request, a donation center or a volunteer listing, AyudaPy "
+"asks for a name, a contact phone number, an address and a location on the "
+"map, and optionally a description and a photo. This information is public, "
+"because its only purpose is to let other people find and contact whoever "
+"needs or offers help. Requests may also be shared on AyudaPy's social media "
+"and Telegram channels."
+msgstr ""
+"Para publicar un pedido de ayuda, un centro de donación o un registro de "
+"voluntariado, AyudaPy solicita un nombre, un teléfono de contacto, una "
+"dirección y una ubicación en el mapa, y de forma opcional una descripción y "
+"una foto. Esta información es pública, ya que su único fin es que otras "
+"personas puedan encontrar y contactar a quien necesita u ofrece ayuda. Los "
+"pedidos también pueden difundirse en las redes sociales y canales de "
+"Telegram de AyudaPy."
+
+#: templates/footer/legal.html:116
+msgid ""
+"The website uses Google Analytics to count visits, which relies on cookies, "
+"and keeps technical records such as the IP address to prevent abuse. AyudaPy "
+"does not sell or share personal data with third parties for commercial "
+"purposes."
+msgstr ""
+"El sitio usa Google Analytics para contar visitas, que utiliza cookies, y "
+"guarda registros técnicos como la dirección IP para prevenir abusos. AyudaPy "
+"no vende ni comparte datos personales con terceros con fines comerciales."
+
+#: templates/footer/legal.html:123
+msgid "Data deletion"
+msgstr "Eliminación de datos"
+
+#: templates/footer/legal.html:126
+msgid "To request the correction or deletion of your data, write to"
+msgstr "Para solicitar la corrección o eliminación de tus datos, escribí a"
+
+#: templates/footer/legal.html:130
+msgid ""
+"including the link to your publication or the phone number you used. We will "
+"remove it as soon as possible."
+msgstr ""
+"indicando el enlace a tu publicación o el número de teléfono que usaste. La "
+"eliminaremos a la brevedad."
+
 #: templates/giver/info.html:15 templates/help_request/create.html:16
 #: templates/help_request/details.html:24 templates/help_request/list.html:19
 msgid "Information"
