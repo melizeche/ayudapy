@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from core.models import Category, FrequentAskedQuestion, HelpRequest, HelpRequestOwner, User
-from core.tests.helpers import GeocodedTestCase, make_help_request
+from core.tests.helpers import GeocodedTestCase, make_help_request, make_help_requests
 from core.tests.test_forms import form_data
 from org.models import DonationCenter
 from org.tests.test_views import make_donation_center
@@ -119,8 +119,7 @@ class ListByCityViewTests(GeocodedTestCase):
         self.assertEqual([newer.pk, older.pk], [r.pk for r in response.context["list_help"]])
 
     def test_paginates_at_twenty_five_per_page(self):
-        for index in range(26):
-            make_help_request(title=f"Pedido {index}")
+        make_help_requests(26)
 
         first_page = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]))
         second_page = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": 2})
@@ -129,15 +128,12 @@ class ListByCityViewTests(GeocodedTestCase):
         self.assertEqual(1, len(second_page.context["list_paginated"]))
         self.assertEqual(2, first_page.context["list_paginated"].paginator.num_pages)
 
-    def test_a_non_numeric_page_falls_back_to_the_first_one(self):
+    def test_invalid_page_numbers_fall_back_to_a_valid_page(self):
         make_help_request()
-        response = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": "abc"})
-        self.assertEqual(1, response.context["list_paginated"].number)
-
-    def test_a_page_past_the_end_falls_back_to_the_last_one(self):
-        make_help_request()
-        response = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": 99})
-        self.assertEqual(1, response.context["list_paginated"].number)
+        for page in ("abc", 99):
+            with self.subTest(page=page):
+                response = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": page})
+                self.assertEqual(1, response.context["list_paginated"].number)
 
 
 class ViewRequestTests(GeocodedTestCase):
