@@ -1,14 +1,16 @@
 """Tests for the ``core`` views (public site pages)."""
 import base64
+import datetime
 import json
 from unittest import mock
 
 from django.contrib.auth.models import User as AuthUser
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.models import Category, FrequentAskedQuestion, HelpRequest, HelpRequestOwner, User
-from core.tests.helpers import GeocodedTestCase, make_help_request
+from core.tests.helpers import GeocodedTestCase, make_help_request, make_help_requests
 from core.tests.test_forms import form_data
 from org.models import DonationCenter
 from org.tests.test_views import make_donation_center
@@ -22,7 +24,7 @@ class HomeViewTests(TestCase):
         self.assertEqual(200, response.status_code)
         self.assertTemplateUsed(response, "home.html")
 
-    def test_donation_centers_button_needs_an_active_center(self):
+    def test_donation_centers_button_needs_a_visible_center(self):
         self.assertNotContains(self.client.get(reverse("home")), 'href="/donaciones"')
 
         center = make_donation_center(active=False)
@@ -30,6 +32,9 @@ class HomeViewTests(TestCase):
 
         DonationCenter.objects.filter(pk=center.pk).update(active=True)
         self.assertContains(self.client.get(reverse("home")), 'href="/donaciones"')
+
+        DonationCenter.objects.filter(pk=center.pk).update(end_date=timezone.localdate() - datetime.timedelta(days=1))
+        self.assertNotContains(self.client.get(reverse("home")), 'href="/donaciones"')
 
     @override_settings(SHOW_DONATION_CENTERS=False)
     def test_donation_centers_button_can_be_turned_off(self):
@@ -119,8 +124,7 @@ class ListByCityViewTests(GeocodedTestCase):
         self.assertEqual([newer.pk, older.pk], [r.pk for r in response.context["list_help"]])
 
     def test_paginates_at_twenty_five_per_page(self):
-        for index in range(26):
-            make_help_request(title=f"Pedido {index}")
+        make_help_requests(26)
 
         first_page = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]))
         second_page = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": 2})
@@ -129,15 +133,12 @@ class ListByCityViewTests(GeocodedTestCase):
         self.assertEqual(1, len(second_page.context["list_paginated"]))
         self.assertEqual(2, first_page.context["list_paginated"].paginator.num_pages)
 
-    def test_a_non_numeric_page_falls_back_to_the_first_one(self):
-        make_help_request()
-        response = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": "abc"})
-        self.assertEqual(1, response.context["list_paginated"].number)
-
-    def test_a_page_past_the_end_falls_back_to_the_last_one(self):
-        make_help_request()
-        response = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": 99})
-        self.assertEqual(1, response.context["list_paginated"].number)
+    def test_invalid_page_numbers_fall_back_to_a_valid_page(self):
+        make_help_requests(26)
+        for page, expected in (("abc", 1), (99, 2)):
+            with self.subTest(page=page):
+                response = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": page})
+                self.assertEqual(expected, response.context["list_paginated"].number)
 
 
 class ViewRequestTests(GeocodedTestCase):

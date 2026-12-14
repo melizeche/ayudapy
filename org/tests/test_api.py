@@ -1,9 +1,13 @@
 """Tests for the ``org`` REST API (``/api/v1/donationcenters*``)."""
+import datetime
+
+from django.utils import timezone
+
 from django.test import TestCase
 
 from core.tests.helpers import ASUNCION, ENCARNACION
 from org.models import DonationCenter
-from org.tests.test_views import make_donation_center
+from org.tests.test_views import make_donation_center, make_donation_centers
 
 CENTERS_URL = "/api/v1/donationcenters/"
 CENTERS_GEO_URL = "/api/v1/donationcentersgeo/"
@@ -25,7 +29,10 @@ class DonationCenterApiTests(TestCase):
         make_donation_center()
         result = self.client.get(CENTERS_URL).json()["results"][0]
         self.assertEqual(
-            {"id", "name", "phone", "location", "address", "city", "city_code", "active", "added"},
+            {
+                "id", "name", "description", "contact_name", "phone", "schedule", "source_url",
+                "end_date", "location", "address", "city", "city_code", "active", "added",
+            },
             set(result),
         )
 
@@ -34,6 +41,15 @@ class DonationCenterApiTests(TestCase):
         DonationCenter.objects.filter(pk=center.pk).update(active=False)
         self.assertEqual(0, self.client.get(CENTERS_URL).json()["count"])
 
+    def test_hides_centers_whose_campaign_ended(self):
+        today = timezone.localdate()
+        current = make_donation_center(end_date=today)
+        make_donation_center(end_date=today - datetime.timedelta(days=1))
+
+        results = self.client.get(CENTERS_URL).json()["results"]
+
+        self.assertEqual([current.pk], [c["id"] for c in results])
+
     def test_newest_centers_come_first(self):
         older = make_donation_center()
         newer = make_donation_center()
@@ -41,8 +57,7 @@ class DonationCenterApiTests(TestCase):
         self.assertEqual([newer.pk, older.pk], [c["id"] for c in results])
 
     def test_pages_at_twenty_five_results(self):
-        for index in range(26):
-            make_donation_center(name=f"Centro {index}")
+        make_donation_centers(26)
         body = self.client.get(CENTERS_URL).json()
         self.assertEqual(26, body["count"])
         self.assertEqual(25, len(body["results"]))
@@ -106,8 +121,7 @@ class DonationCenterGeoApiTests(TestCase):
         self.assertEqual(center.pk, feature["properties"]["pk"])
 
     def test_is_not_paginated(self):
-        for index in range(26):
-            make_donation_center(name=f"Centro {index}")
+        make_donation_centers(26)
         self.assertEqual(26, len(self.client.get(CENTERS_GEO_URL).json()["features"]))
 
     def test_hides_inactive_centers(self):

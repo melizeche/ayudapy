@@ -2,7 +2,7 @@
 
 {% block title %} Donación #{{donation_center.id}} {% endblock %}
 
-{% block fb-title %} Donación #{{donation_center.id}} - {{ donation_center.title}} {% endblock %}
+{% block fb-title %} Donación #{{donation_center.id}} - {{ donation_center.name}} {% endblock %}
 
 {% load leaflet_tags %}
 {% load static %}
@@ -41,12 +41,23 @@
             <section class="card-content">
                 <p class="has-text-right is-size-7" title="{{donation_center.added|naturaltime}}">
                     {{donation_center.added}}</p>
-                <p class="is-size-5">{{donation_center.message|linebreaksbr}}</p>
+                {% if donation_center.is_expired %}
+                <div class="notification is-warning is-light">
+                    Este centro dejó de recibir donaciones el {{ donation_center.end_date|date:"d/m/Y" }}.
+                </div>
+                {% endif %}
+                {% if donation_center.description %}
+                <p class="is-size-5">{{donation_center.description|linebreaksbr}}</p>
                 <hr>
+                {% endif %}
                 <p class="subtitle">Nombre:</p>
                 <p class="title is-4">{{ donation_center.name}}</p>
+                {% if donation_center.contact_name %}
+                    <p class="subtitle">Persona de contacto:</p>
+                    <p class="title is-4">{{ donation_center.contact_name }}</p>
+                {% endif %}
                 {% if donation_center.phone %}
-                    <p class="subtitle">Contacto:</p>
+                    <p class="subtitle">Teléfono:</p>
                     <p class="title is-4">
                         <a href="tel:{{donation_center.phone}}">
                             <img src="data:image/jpeg;base64,{{phone_number_img}}">
@@ -60,6 +71,14 @@
 {#                            <span>Contactar vía WhatsApp</span>#}
 {#                        </a>#}
                     </p>
+                {% endif %}
+                {% if donation_center.schedule %}
+                <p class="subtitle">Horario:</p>
+                <p class="title is-4">{{ donation_center.schedule }}</p>
+                {% endif %}
+                {% if donation_center.end_date and not donation_center.is_expired %}
+                <p class="subtitle">Reciben donaciones hasta:</p>
+                <p class="title is-4">{{ donation_center.end_date|date:"d/m/Y" }}</p>
                 {% endif %}
                 {% if donation_center.address %}
                 <p class="subtitle">Dirección:</p>
@@ -81,6 +100,11 @@
                         <span>Abrir en Google Maps</span>
                     </button>
                 </a>
+                {% if donation_center.source_url %}
+                <p class="is-size-7 mt-4">
+                    Fuente: <a href="{{ donation_center.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ donation_center.source_url|truncatechars:80 }}</a>
+                </p>
+                {% endif %}
 
             </section>
 

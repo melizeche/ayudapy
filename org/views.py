@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.serializers import serialize
+from django.http import Http404
 from django.shortcuts import (
     redirect,
     render,
@@ -54,15 +55,18 @@ def view_donation_center(request, id):
 
 # Create your views here.
 def list_donation(request):
-    cities = [(i['city'], i['city_code']) for i in DonationCenter.objects.all(
+    cities = [(i['city'], i['city_code']) for i in DonationCenter.objects.visible(
     ).values('city', 'city_code').distinct('city_code').order_by('city_code')]
     context = {"list_donation_cities": cities}
     return render(request, "donation_center/list.html", context)
 
 
 def list_donation_by_city(request, city):
-    list_donations = DonationCenter.objects.filter(city_code=city).order_by("-added")  # TODO limit this
-    city = list_donations[0].city
+    city_name = DonationCenter.objects.filter(city_code=city).values_list("city", flat=True).first()
+    if city_name is None:
+        raise Http404
+    list_donations = DonationCenter.objects.visible().filter(city_code=city).order_by("-added")  # TODO limit this
+    city = city_name
     query = list_donations
     geo = serialize("geojson", query, geometry_field="location", fields=("name", "pk", "title", "added"))
 

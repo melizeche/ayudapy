@@ -27,7 +27,7 @@ def home(request):
     context = {
         "emergencies": Emergency.objects.filter(active=True),
         "show_donation_centers": (
-            settings.SHOW_DONATION_CENTERS and DonationCenter.objects.filter(active=True).exists()
+            settings.SHOW_DONATION_CENTERS and DonationCenter.objects.visible().exists()
         ),
     }
     return render(request, "home.html", context)
