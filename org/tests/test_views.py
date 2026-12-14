@@ -10,7 +10,8 @@ from django.test import TestCase
 from django.urls import reverse
 from geopy.exc import GeocoderUnavailable
 
-from core.tests.helpers import ASUNCION, ENCARNACION, mock_geocoder
+from core.tests.helpers import ASUNCION, mock_geocoder
+from core.utils import city_to_code
 from org.models import DonationCenter
 
 WKT_ASUNCION = "SRID=4326;POINT (-57.5759 -25.2637)"
@@ -23,6 +24,20 @@ def make_donation_center(city="Asunción", **kwargs):
     kwargs.setdefault("location", ASUNCION)
     with mock_geocoder({"city": city}):
         return DonationCenter.objects.create(**kwargs)
+
+
+def make_donation_centers(count, city="Asunción", **kwargs):
+    """Bulk-insert ``count`` :class:`~org.models.DonationCenter` rows for pagination tests."""
+    defaults = {
+        "name": "Centro de acopio",
+        "phone": "0981123456",
+        "address": "Calle Palma 123",
+        "location": ASUNCION,
+        "city": city,
+        "city_code": city_to_code(city),
+        **kwargs,
+    }
+    return DonationCenter.objects.bulk_create([DonationCenter(**defaults) for _ in range(count)])
 
 
 class DonationPermissionTestCase(TestCase):
@@ -224,8 +239,7 @@ class ListDonationByCityViewTests(TestCase):
         self.assertEqual(center.location.x, geo["features"][0]["geometry"]["coordinates"][0])
 
     def test_paginates_at_twenty_five_per_page(self):
-        for index in range(26):
-            make_donation_center(name=f"Centro {index}")
+        make_donation_centers(26)
 
         first_page = self.client.get(self.url)
         second_page = self.client.get(self.url, {"page": 2})
@@ -233,12 +247,9 @@ class ListDonationByCityViewTests(TestCase):
         self.assertEqual(25, len(first_page.context["list_paginated"]))
         self.assertEqual(1, len(second_page.context["list_paginated"]))
 
-    def test_a_non_numeric_page_falls_back_to_the_first_one(self):
-        make_donation_center()
-        response = self.client.get(self.url, {"page": "abc"})
-        self.assertEqual(1, response.context["list_paginated"].number)
-
-    def test_a_page_past_the_end_falls_back_to_the_last_one(self):
-        make_donation_center()
-        response = self.client.get(self.url, {"page": 99})
-        self.assertEqual(1, response.context["list_paginated"].number)
+    def test_invalid_page_numbers_fall_back_to_a_valid_page(self):
+        make_donation_centers(26)
+        for page, expected in (("abc", 1), (99, 2)):
+            with self.subTest(page=page):
+                response = self.client.get(self.url, {"page": page})
+                self.assertEqual(expected, response.context["list_paginated"].number)

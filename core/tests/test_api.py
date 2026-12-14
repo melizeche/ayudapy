@@ -12,7 +12,13 @@ from django.utils import timezone
 
 from core.models import Device, HelpRequest, User
 from core.serializers import HelpRequestGeoJSONSerializer
-from core.tests.helpers import ASUNCION, ENCARNACION, GeocodedTestCase, make_help_request
+from core.tests.helpers import (
+    ASUNCION,
+    ENCARNACION,
+    GeocodedTestCase,
+    make_help_request,
+    make_help_requests,
+)
 
 HELP_REQUESTS_URL = "/api/v1/helprequests/"
 GEO_URL = "/api/v1/helprequestsgeo/"
@@ -66,8 +72,7 @@ class HelpRequestApiTests(GeocodedTestCase):
         self.assertEqual([newer.pk, older.pk], [r["id"] for r in results])
 
     def test_pages_at_twenty_five_results(self):
-        for _ in range(26):
-            make_help_request()
+        make_help_requests(26)
         body = self.client.get(HELP_REQUESTS_URL).json()
         self.assertEqual(26, body["count"])
         self.assertEqual(25, len(body["results"]))
@@ -157,49 +162,6 @@ class HelpRequestApiFilterTests(GeocodedTestCase):
 
 
 class HelpRequestGeoApiTests(GeocodedTestCase):
-    def test_returns_a_geojson_feature_collection(self):
-        help_request = make_help_request(title="Necesito comida")
-
-        body = self.client.get(GEO_URL).json()
-
-        self.assertEqual("FeatureCollection", body["type"])
-        feature = body["features"][0]
-        self.assertEqual("Feature", feature["type"])
-        self.assertEqual("Point", feature["geometry"]["type"])
-        self.assertEqual(
-            [help_request.location.x, help_request.location.y],
-            feature["geometry"]["coordinates"],
-        )
-        # ``pk`` is declared as a regular field, so it rides along in
-        # ``properties`` rather than becoming the GeoJSON feature id.
-        self.assertEqual({"pk", "title", "name", "added"}, set(feature["properties"]))
-        self.assertEqual(help_request.pk, feature["properties"]["pk"])
-
-    def test_is_not_paginated(self):
-        for _ in range(26):
-            make_help_request()
-        body = self.client.get(GEO_URL).json()
-        self.assertEqual(26, len(body["features"]))
-
-    def test_hides_inactive_requests(self):
-        inactive = make_help_request()
-        HelpRequest.objects.filter(pk=inactive.pk).update(active=False)
-        self.assertEqual([], self.client.get(GEO_URL).json()["features"])
-
-    def test_filters_by_bounding_box(self):
-        inside = make_help_request(location=ASUNCION)
-        make_help_request(location=ENCARNACION)
-
-        body = self.client.get(GEO_URL, {"in_bbox": ASUNCION_BBOX}).json()
-
-        self.assertEqual([inside.pk], [f["properties"]["pk"] for f in body["features"]])
-
-    def test_is_read_only(self):
-        response = self.client.post(GEO_URL, {})
-        self.assertEqual(405, response.status_code)
-
-
-class HelpRequestGeoMatchesSerializerTests(GeocodedTestCase):
     """The list is built by hand for speed; it must match the serializer."""
 
     def setUp(self):
@@ -209,6 +171,11 @@ class HelpRequestGeoMatchesSerializerTests(GeocodedTestCase):
         self.undated = self.make(None, location=ENCARNACION)
         self.use_geocoder({"city": "Luque"})
         self.luque = self.make(datetime(2026, 2, 5, 12, 0, 0, 7, tzinfo=dt_timezone.utc))
+        # Inactive and resolved requests must stay out of every response.
+        inactive = make_help_request()
+        resolved = make_help_request()
+        HelpRequest.objects.filter(pk=inactive.pk).update(active=False)
+        HelpRequest.objects.filter(pk=resolved.pk).update(resolved=True)
 
     def make(self, added, **kwargs):
         help_request = make_help_request(**kwargs)
@@ -229,7 +196,7 @@ class HelpRequestGeoMatchesSerializerTests(GeocodedTestCase):
                 point["coordinates"] = [round(c, 12) for c in point["coordinates"]]
         self.assertEqual(wanted, body)
 
-    def test_matches_for_every_filter(self):
+    def test_matches_serializer_for_every_filter(self):
         winter, whole, undated, luque = self.winter, self.whole_second, self.undated, self.luque
         cases = [
             ({}, [winter, whole, undated, luque]),
@@ -245,6 +212,15 @@ class HelpRequestGeoMatchesSerializerTests(GeocodedTestCase):
         for params, expected in cases:
             with self.subTest(params=params):
                 self.assert_matches(params, *expected)
+
+    def test_is_not_paginated(self):
+        make_help_requests(26)
+        body = self.client.get(GEO_URL).json()
+        self.assertEqual(30, len(body["features"]))
+
+    def test_is_read_only(self):
+        response = self.client.post(GEO_URL, {})
+        self.assertEqual(405, response.status_code)
 
 
 class CitiesApiTests(GeocodedTestCase):
