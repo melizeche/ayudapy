@@ -129,11 +129,11 @@ class ListByCityViewTests(GeocodedTestCase):
         self.assertEqual(2, first_page.context["list_paginated"].paginator.num_pages)
 
     def test_invalid_page_numbers_fall_back_to_a_valid_page(self):
-        make_help_request()
-        for page in ("abc", 99):
+        make_help_requests(26)
+        for page, expected in (("abc", 1), (99, 2)):
             with self.subTest(page=page):
                 response = self.client.get(reverse("pedidos-by-city", args=["Asuncion"]), {"page": page})
-                self.assertEqual(1, response.context["list_paginated"].number)
+                self.assertEqual(expected, response.context["list_paginated"].number)
 
 
 class ViewRequestTests(GeocodedTestCase):

@@ -52,6 +52,24 @@ class HelpRequestFormValidationTests(GeocodedTestCase):
         help_request = form.save()
         self.assertEqual(["comida"], [c.code for c in help_request.categories.all()])
 
+    def test_title_name_and_phone_are_required(self):
+        from core.forms import HelpRequestForm
+
+        form = HelpRequestForm(data=form_data(title="", name="", phone=""))
+        self.assertFalse(form.is_valid())
+        for field in ("title", "name", "phone"):
+            self.assertIn(field, form.errors)
+
+    def test_rejects_a_file_that_is_not_an_image(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from core.forms import HelpRequestForm
+
+        not_an_image = SimpleUploadedFile("virus.jpg", b"definitely not an image")
+        form = HelpRequestForm(data=form_data(), files={"picture": not_an_image})
+        self.assertFalse(form.is_valid())
+        self.assertIn("picture", form.errors)
+
     def test_only_the_public_fields_are_exposed(self):
         from core.forms import HelpRequestForm
 

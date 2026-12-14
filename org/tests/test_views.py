@@ -248,8 +248,8 @@ class ListDonationByCityViewTests(TestCase):
         self.assertEqual(1, len(second_page.context["list_paginated"]))
 
     def test_invalid_page_numbers_fall_back_to_a_valid_page(self):
-        make_donation_center()
-        for page in ("abc", 99):
+        make_donation_centers(26)
+        for page, expected in (("abc", 1), (99, 2)):
             with self.subTest(page=page):
                 response = self.client.get(self.url, {"page": page})
-                self.assertEqual(1, response.context["list_paginated"].number)
+                self.assertEqual(expected, response.context["list_paginated"].number)
