@@ -116,9 +116,17 @@ class DonationFormViewTests(DonationPermissionTestCase):
             self.client.post(self.url, data)
 
         center = DonationCenter.objects.get()
+        self.assertEqual("Ropa y alimentos no perecederos", center.description)
         self.assertEqual("Ana Giménez", center.contact_name)
         self.assertEqual("Lunes a viernes de 8 a 17", center.schedule)
+        self.assertEqual("https://example.com/campania", center.source_url)
         self.assertEqual(datetime.date(2026, 12, 31), center.end_date)
+
+    def test_the_description_keeps_its_textarea_after_a_validation_error(self):
+        self.login_with_permission()
+        with mock_geocoder({"city": "Asunción"}):
+            response = self.client.post(self.url, {"name": "", "location": WKT_ASUNCION})
+        self.assertContains(response, 'class="textarea is-success"')
 
     def test_a_post_without_a_phone_number_is_accepted(self):
         """``phone`` is optional on the form, so it must be optional on save."""
@@ -248,6 +256,19 @@ class ListDonationViewTests(TestCase):
 
 class ListDonationByCityViewTests(TestCase):
     url = reverse("donation-by-city", args=["Asuncion"])
+
+    def test_a_city_whose_last_center_expired_shows_an_empty_list(self):
+        make_donation_center(end_date=timezone.localdate() - datetime.timedelta(days=1))
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(200, response.status_code)
+        self.assertEqual([], list(response.context["list_donations"]))
+        self.assertEqual("Asunción", response.context["city"])
+        self.assertEqual([], self.client.get("/donaciones").context["list_donation_cities"])
+
+    def test_unknown_city_returns_404(self):
+        self.assertEqual(404, self.client.get(reverse("donation-by-city", args=["Nada"])).status_code)
 
     def test_lists_the_centers_of_one_city_only(self):
         wanted = make_donation_center(city="Asunción")

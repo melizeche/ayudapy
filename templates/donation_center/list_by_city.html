@@ -160,7 +160,9 @@
           }
         });
         map.addLayer(markerClusters);
-        map.fitBounds(layerGroup.getBounds(), { padding: [50, 50] });
+        if (layerGroup.getLayers().length) {
+          map.fitBounds(layerGroup.getBounds(), { padding: [50, 50] });
+        }
       }
 
       function loadMarkers(map, data) {
@@ -173,7 +175,9 @@
             layer.bindPopup(popup);
           }
         }).addTo(map);
-        map.fitBounds(layerGroup.getBounds(), { padding: [50, 50] });
+        if (layerGroup.getLayers().length) {
+          map.fitBounds(layerGroup.getBounds(), { padding: [50, 50] });
+        }
       }
 
       function groupMarkerRequest() {

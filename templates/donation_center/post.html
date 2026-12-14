@@ -39,7 +39,7 @@
     {% if form.is_bound %}
     {% if field.errors %}
     <div class="control">
-        {% render_field field class="input is-danger" %}
+        {% render_field field class+="is-danger" %}
     </div>
     {% for error in field.errors %}
     <div class="help is-danger">
@@ -47,7 +47,7 @@
     </div>
     {% endfor %}
     {% else %}
-    {% render_field field class="input is-success" %}
+    {% render_field field class+="is-success" %}
     {% endif %}
     {% else %}
     {% if field.field.widget.input_type == "file" %}
