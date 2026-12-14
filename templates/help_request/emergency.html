@@ -34,6 +34,9 @@
   Pedidos de ayuda desde el {{ emergency.start|date:"j \d\e F, H:i" }} h{% if emergency.end %} hasta el {{ emergency.end|date:"j \d\e F, H:i" }} h{% endif %}
   ({{ total }} pedido{{ total|pluralize }})
 </div>
+<p class="center is-size-7" style="margin-bottom: 1em;">
+  ¿Buscás pedidos fuera del área de la emergencia? Podés verlos todos en <a href="/pedidos">Pedidos de ayuda</a>.
+</p>
 {% if emergency.description %}
 <div class="content center">
   <p>{{ emergency.description|linebreaksbr }}</p>
