@@ -4,6 +4,7 @@
   var LIST_URL = "/donaciones/";
   var LIST_BY_CITY_URL = "/donaciones_ciudad/";
   var TITLE = "Donación";
+  var INITIAL_ZOOM = 11;
 
   /**
    * ListRequestView is the main component of the list.html page.
@@ -22,9 +23,6 @@
     // show the spinner while we bootstrap
     this.loadingIndicator.show();
 
-    // Use Leaflet API here
-    map.setZoom(13);
-
     map.addControl(
       new L.Control.Fullscreen({
         title: {
@@ -35,6 +33,14 @@
     );
     this.setupViewListeners();
     this.setupCitiesDropdown();
+
+    // Requests load on 'moveend', which setZoom only fires when the zoom
+    // actually changes. If the map already opens at INITIAL_ZOOM, load directly.
+    if (map.getZoom() === INITIAL_ZOOM) {
+      this.requestGeoData();
+    } else {
+      map.setZoom(INITIAL_ZOOM);
+    }
   }
 
   ListRequestView.prototype.setupViewListeners = setupViewListeners;
