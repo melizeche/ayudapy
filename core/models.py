@@ -9,9 +9,9 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
-from geopy.geocoders import Nominatim
 from simple_history.models import HistoricalRecords
 
+from core.geocoding import update_city
 from core.utils import city_to_code, create_thumbnail, rename_img
 
 
@@ -124,30 +124,11 @@ class HelpRequest(models.Model):
         filepath, extension = path.splitext(self.picture.url)
         return f"{filepath}_th{extension}"
 
-    def _get_city(self):
-        geolocator = Nominatim(user_agent="ayudapy")
-        cordstr = "%s, %s" % self.location.coords[::-1]
-        city = ''
-        try:
-            location = geolocator.reverse(cordstr, language='es')
-            if location.raw.get('address'):
-                if location.raw['address'].get('city'):
-                    city = location.raw['address']['city']
-                elif location.raw['address'].get('town'):
-                    city = location.raw['address']['town']
-                elif location.raw['address'].get('locality'):
-                    city = location.raw['address']['locality']
-        except Exception as e:
-            logger.error(f"Geolocator unavailable: {repr(e)}")
-        return city
-
     def _deactivate_duplicates(self):
         return HelpRequest.objects.filter(phone=self.phone).update(active=False)
 
     def save(self, *args, **kwargs):
-        city = self._get_city()
-        self.city = city
-        self.city_code = city_to_code(city)
+        update_city(self)
         self.phone = self.phone.replace(" ", "")
         if not self.id:
             self._deactivate_duplicates()

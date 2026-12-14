@@ -1,8 +1,8 @@
 """Shared helpers for the AyudaPY test suite.
 
 Both ``core`` and ``org`` geocode on every ``save()`` by calling Nominatim over
-the network. Tests must never do that, so everything here revolves around
-replacing the geocoder with a predictable fake.
+the network (see ``core.geocoding``). Tests must never do that, so everything
+here revolves around replacing the geocoder with a predictable fake.
 """
 import contextlib
 import itertools
@@ -25,8 +25,8 @@ _phone_numbers = itertools.count(1)
 
 
 @contextlib.contextmanager
-def mock_geocoder(address=None, reverse_side_effect=None, modules=("core.models", "org.models")):
-    """Patch ``Nominatim`` so ``_get_city()`` resolves without touching the network.
+def mock_geocoder(address=None, reverse_side_effect=None):
+    """Patch ``Nominatim`` so saving a model resolves its city without touching the network.
 
     :param address: the ``address`` dict Nominatim would have returned, e.g.
         ``{"city": "Asunción"}``. ``None`` yields a response with no address.
@@ -36,14 +36,12 @@ def mock_geocoder(address=None, reverse_side_effect=None, modules=("core.models"
     location = mock.Mock()
     location.raw = {"address": address} if address is not None else {}
 
-    with contextlib.ExitStack() as stack:
-        for module in modules:
-            geolocator = stack.enter_context(mock.patch(f"{module}.Nominatim"))
-            if reverse_side_effect is not None:
-                geolocator.return_value.reverse.side_effect = reverse_side_effect
-            else:
-                geolocator.return_value.reverse.return_value = location
-        yield
+    with mock.patch("core.geocoding.Nominatim") as geolocator:
+        if reverse_side_effect is not None:
+            geolocator.return_value.reverse.side_effect = reverse_side_effect
+        else:
+            geolocator.return_value.reverse.return_value = location
+        yield geolocator
 
 
 # So a real bot configured in conf/.env gets no messages from the tests

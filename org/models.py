@@ -4,7 +4,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 
-from geopy.geocoders import Nominatim
+from core.geocoding import update_city
 
 DEP = (
     (0, "Asuncion"),
@@ -45,25 +45,8 @@ class BaseResource(models.Model):
     )
     history = HistoricalRecords(inherit=True)
 
-    def _get_city(self):
-        geolocator = Nominatim(user_agent="ayudapy")
-        cordstr = "%s, %s" % self.location.coords[::-1]
-        location = geolocator.reverse(cordstr, language="es")
-        city = ""
-        if location.raw.get("address"):
-            if location.raw["address"].get("city"):
-                city = location.raw["address"]["city"]
-            elif location.raw["address"].get("town"):
-                city = location.raw["address"]["town"]
-            elif location.raw["address"].get("locality"):
-                city = location.raw["address"]["locality"]
-        return city
-
     def save(self, *args, **kwargs):
-        from unidecode import unidecode
-        city = self._get_city()
-        self.city = city
-        self.city_code = unidecode(city).replace(" ", "_")
+        update_city(self)
         # `phone` is declared by the concrete subclasses, and may be optional.
         phone = getattr(self, "phone", None)
         if phone:
@@ -110,27 +93,8 @@ class DonationCenter(models.Model):
     )
     history = HistoricalRecords()
 
-    # TODO - getCity() se utliza en HelpRequest y otros modelos. Se podria unificar
-    def _get_city(self):
-        geolocator = Nominatim(user_agent="ayudapy")
-        cordstr = "%s, %s" % self.location.coords[::-1]
-        location = geolocator.reverse(cordstr, language="es")
-        city = ""
-        if location.raw.get("address"):
-            if location.raw["address"].get("city"):
-                city = location.raw["address"]["city"]
-            elif location.raw["address"].get("town"):
-                city = location.raw["address"]["town"]
-            elif location.raw["address"].get("locality"):
-                city = location.raw["address"]["locality"]
-        return city
-
     def save(self, *args, **kwargs):
-        from unidecode import unidecode
-
-        city = self._get_city()
-        self.city = city
-        self.city_code = unidecode(city).replace(" ", "_")
+        update_city(self)
         if self.phone:
             self.phone = self.phone.replace(" ", "")
         return super().save(*args, **kwargs)
@@ -166,26 +130,8 @@ class Profile(models.Model):
         "Agregado", auto_now_add=True, null=True, blank=True, db_index=True
     )
 
-    def _get_city(self):
-        geolocator = Nominatim(user_agent="ayudapy")
-        cordstr = "%s, %s" % self.location.coords[::-1]
-        location = geolocator.reverse(cordstr, language="es")
-        city = ""
-        if location.raw.get("address"):
-            if location.raw["address"].get("city"):
-                city = location.raw["address"]["city"]
-            elif location.raw["address"].get("town"):
-                city = location.raw["address"]["town"]
-            elif location.raw["address"].get("locality"):
-                city = location.raw["address"]["locality"]
-        return city
-
     def save(self, *args, **kwargs):
-        from unidecode import unidecode
-
-        city = self._get_city()
-        self.city = city
-        self.city_code = unidecode(city).replace(" ", "_")
+        update_city(self)
         return super().save(*args, **kwargs)
 
     def __str__(self):
