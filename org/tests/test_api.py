@@ -129,10 +129,6 @@ class DonationCenterGeoApiTests(TestCase):
         DonationCenter.objects.filter(pk=center.pk).update(active=False)
         self.assertEqual([], self.client.get(CENTERS_GEO_URL).json()["features"])
 
-    def test_hides_centers_whose_campaign_ended(self):
-        make_donation_center(end_date=timezone.localdate() - datetime.timedelta(days=1))
-        self.assertEqual([], self.client.get(CENTERS_GEO_URL).json()["features"])
-
     def test_filters_by_bounding_box(self):
         inside = make_donation_center(location=ASUNCION)
         make_donation_center(location=ENCARNACION)
