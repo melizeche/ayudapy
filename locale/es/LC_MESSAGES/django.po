@@ -296,11 +296,11 @@ msgstr ""
 msgid "The source code is distributed under the license"
 msgstr "El código está distribuido fuente bajo la licencia"
 
-#: templates/footer/footer.html:10 templates/footer/legal.html:104
+#: templates/footer/footer.html:10 templates/footer/legal.html:103
 msgid "Privacy policy"
 msgstr "Política de privacidad"
 
-#: templates/footer/legal.html:106
+#: templates/footer/legal.html:105
 msgid ""
 "To publish a help request, a donation center or a volunteer listing, AyudaPy "
 "asks for a name, a contact phone number, an address and a location on the "
@@ -317,7 +317,7 @@ msgstr ""
 "pedidos también pueden difundirse en las redes sociales y canales de "
 "Telegram de AyudaPy."
 
-#: templates/footer/legal.html:116
+#: templates/footer/legal.html:114
 msgid ""
 "The website uses Google Analytics to count visits, which relies on cookies, "
 "and keeps technical records such as the IP address to prevent abuse. AyudaPy "
@@ -328,15 +328,32 @@ msgstr ""
 "guarda registros técnicos como la dirección IP para prevenir abusos. AyudaPy "
 "no vende ni comparte datos personales con terceros con fines comerciales."
 
-#: templates/footer/legal.html:123
+#: templates/footer/legal.html:121
+msgid ""
+"Android app: with your permission, the app uses your device's approximate or "
+"precise location only while you're using the app to center the map and show "
+"you nearby help requests and donation centers. To do this, the app sends the "
+"visible area of the map to the server without linking it to any individual. "
+"The app does not access your location in the background. The help request "
+"form that opens in the app is the same form used on the website and is "
+"covered by this privacy policy."
+msgstr ""
+"Aplicación Android: si lo permitís, la app usa la ubicación de tu dispositivo "
+"(aproximada o precisa) solo mientras la estás usando, para centrar el mapa y "
+"mostrarte los pedidos y centros de donación cercanos. Para eso se envía al "
+"servidor el área visible del mapa, sin asociarla a ninguna persona. La app no "
+"accede a tu ubicación en segundo plano. El formulario para pedir ayuda que se "
+"abre dentro de la app es el del sitio web y se rige por esta misma política."
+
+#: templates/footer/legal.html:131
 msgid "Data deletion"
 msgstr "Eliminación de datos"
 
-#: templates/footer/legal.html:126
+#: templates/footer/legal.html:133
 msgid "To request the correction or deletion of your data, write to"
 msgstr "Para solicitar la corrección o eliminación de tus datos, escribí a"
 
-#: templates/footer/legal.html:130
+#: templates/footer/legal.html:137
 msgid ""
 "including the link to your publication or the phone number you used. We will "
 "remove it as soon as possible."
