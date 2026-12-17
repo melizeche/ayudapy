@@ -1,7 +1,7 @@
 """Tests for ``core.geocoding``: reverse geocoding a point into a city name."""
 from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from geopy.exc import GeocoderUnavailable
 
 from core.geocoding import get_city
@@ -14,6 +14,12 @@ class GetCityTests(SimpleTestCase):
             get_city(ASUNCION)
         self.assertEqual(3, geolocator.call_args.kwargs["timeout"])
         geolocator.return_value.reverse.assert_called_once_with("-25.2637, -57.5759", language="es")
+
+    @override_settings(NOMINATIM_USER_AGENT="ayudapy.org (https://ayudapy.org)")
+    def test_identifies_the_site_with_the_configured_user_agent(self):
+        with mock_geocoder({"city": "Asunción"}) as geolocator:
+            get_city(ASUNCION)
+        self.assertEqual("ayudapy.org (https://ayudapy.org)", geolocator.call_args.kwargs["user_agent"])
 
     def test_prefers_city_then_town_then_locality(self):
         cases = [
