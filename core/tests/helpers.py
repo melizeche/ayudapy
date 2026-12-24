@@ -1,8 +1,8 @@
 """Shared helpers for the AyudaPY test suite.
 
 Both ``core`` and ``org`` geocode on every ``save()`` by calling Nominatim over
-the network. Tests must never do that, so everything here revolves around
-replacing the geocoder with a predictable fake.
+the network (see ``core.geocoding``). Tests must never do that, so everything
+here revolves around replacing the geocoder with a predictable fake.
 """
 import contextlib
 import itertools
@@ -12,9 +12,10 @@ from unittest import mock
 from PIL import Image
 from django.contrib.gis.geos import Point
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from core.models import HelpRequest
+from core.utils import city_to_code
 
 # Somewhere in downtown Asunción, the default location for fixtures.
 ASUNCION = Point(-57.5759, -25.2637, srid=4326)
@@ -25,8 +26,8 @@ _phone_numbers = itertools.count(1)
 
 
 @contextlib.contextmanager
-def mock_geocoder(address=None, reverse_side_effect=None, modules=("core.models", "org.models")):
-    """Patch ``Nominatim`` so ``_get_city()`` resolves without touching the network.
+def mock_geocoder(address=None, reverse_side_effect=None):
+    """Patch ``Nominatim`` so saving a model resolves its city without touching the network.
 
     :param address: the ``address`` dict Nominatim would have returned, e.g.
         ``{"city": "Asunción"}``. ``None`` yields a response with no address.
@@ -36,16 +37,16 @@ def mock_geocoder(address=None, reverse_side_effect=None, modules=("core.models"
     location = mock.Mock()
     location.raw = {"address": address} if address is not None else {}
 
-    with contextlib.ExitStack() as stack:
-        for module in modules:
-            geolocator = stack.enter_context(mock.patch(f"{module}.Nominatim"))
-            if reverse_side_effect is not None:
-                geolocator.return_value.reverse.side_effect = reverse_side_effect
-            else:
-                geolocator.return_value.reverse.return_value = location
-        yield
+    with mock.patch("core.geocoding.Nominatim") as geolocator:
+        if reverse_side_effect is not None:
+            geolocator.return_value.reverse.side_effect = reverse_side_effect
+        else:
+            geolocator.return_value.reverse.return_value = location
+        yield geolocator
 
 
+# So a real bot configured in conf/.env gets no messages from the tests
+@override_settings(TELEGRAM_BOT_TOKEN="", TELEGRAM_CHAT_ID="")
 class GeocodedTestCase(TestCase):
     """A ``TestCase`` whose geocoder always answers with ``geocoded_city``."""
 
@@ -88,6 +89,23 @@ def make_help_request(**kwargs):
     kwargs.setdefault("address", "Calle Palma 123")
     kwargs.setdefault("location", ASUNCION)
     return HelpRequest.objects.create(**kwargs)
+
+
+def make_help_requests(count, city="Asunción", **kwargs):
+    """Bulk-insert ``count`` :class:`~core.models.HelpRequest` rows for pagination tests."""
+    defaults = {
+        "title": "Necesito ayuda",
+        "message": "Descripción del pedido",
+        "name": "Juan Pérez",
+        "address": "Calle Palma 123",
+        "location": ASUNCION,
+        "city": city,
+        "city_code": city_to_code(city),
+        **kwargs,
+    }
+    return HelpRequest.objects.bulk_create(
+        [HelpRequest(**{"phone": unique_phone(), **defaults}) for _ in range(count)]
+    )
 
 
 def make_image(name="foto.jpg", size=(800, 600), fmt="JPEG", color=(200, 30, 30)):

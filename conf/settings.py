@@ -16,6 +16,11 @@ environ.Env.read_env()
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# The commit checked out when this process started: the code it is running,
+# even if a deploy has since changed the files on disk. Shown to staff.
+from core.version import read_git_sha  # noqa: E402
+GIT_SHA = read_git_sha(BASE_DIR)
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/2.2/howto/deployment/checklist/
@@ -78,6 +83,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.running_version',
             ],
         },
     },
@@ -127,8 +133,6 @@ TIME_ZONE = 'America/Asuncion'
 
 USE_I18N = True
 
-USE_L10N = True
-
 USE_TZ = True
 
 
@@ -164,8 +168,11 @@ LEAFLET_CONFIG = {
 
     'PLUGINS': {
         'markercluster': {
-            'css': 'https://leaflet.github.io/Leaflet.markercluster/dist/MarkerCluster.Default.css',
-            'js': 'https://leaflet.github.io/Leaflet.markercluster/dist/leaflet.markercluster-src.js',
+            'css': [
+                'https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css',
+                'https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css',
+            ],
+            'js': 'https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js',
             'auto-include': True,
         },
         'fullscreen': {
@@ -185,6 +192,19 @@ REST_FRAMEWORK = {
         #'rest_framework.renderers.BrowsableAPIRenderer',  # Uncomment this like if you want to use the nice API view for dev
     )
 }
+
+# Chat that gets a message for each new help request. Leave empty to disable.
+TELEGRAM_BOT_TOKEN = env('TELEGRAM_BOT_TOKEN', default='')
+TELEGRAM_CHAT_ID = env('TELEGRAM_CHAT_ID', default='')
+
+# Nominatim blocks generic user agents; its usage policy asks for one that identifies the site.
+NOMINATIM_USER_AGENT = env('NOMINATIM_USER_AGENT', default='ayudapy.org (https://ayudapy.org)')
+
+# Show the "Donation Centers" button on the home page (only when there are active centers).
+SHOW_DONATION_CENTERS = env.bool('SHOW_DONATION_CENTERS', default=True)
+
+# Form where anyone can ask to add a donation center; linked from /donar.
+DONATION_CENTER_FORM_URL = env('DONATION_CENTER_FORM_URL', default='https://forms.gle/uZvRba6zkNREY1u9A')
 
 # Redirect to home URL after login (Default redirects to /accounts/profile/)
 LOGIN_REDIRECT_URL = '/'
@@ -255,6 +275,9 @@ PIPELINE = {
     'JS_COMPRESSOR': 'pipeline.compressors.yuglify.YuglifyCompressor'
 }
 
-STATICFILES_STORAGE = 'pipeline.storage.PipelineStorage'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'pipeline.storage.PipelineStorage'},
+}
 
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'

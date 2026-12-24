@@ -2,9 +2,10 @@ from django.contrib.auth.models import User
 from django.contrib.gis.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
-from geopy.geocoders import Nominatim
+from core.geocoding import update_city
 
 DEP = (
     (0, "Asuncion"),
@@ -45,25 +46,8 @@ class BaseResource(models.Model):
     )
     history = HistoricalRecords(inherit=True)
 
-    def _get_city(self):
-        geolocator = Nominatim(user_agent="ayudapy")
-        cordstr = "%s, %s" % self.location.coords[::-1]
-        location = geolocator.reverse(cordstr, language="es")
-        city = ""
-        if location.raw.get("address"):
-            if location.raw["address"].get("city"):
-                city = location.raw["address"]["city"]
-            elif location.raw["address"].get("town"):
-                city = location.raw["address"]["town"]
-            elif location.raw["address"].get("locality"):
-                city = location.raw["address"]["locality"]
-        return city
-
     def save(self, *args, **kwargs):
-        from unidecode import unidecode
-        city = self._get_city()
-        self.city = city
-        self.city_code = unidecode(city).replace(" ", "_")
+        update_city(self)
         # `phone` is declared by the concrete subclasses, and may be optional.
         phone = getattr(self, "phone", None)
         if phone:
@@ -91,9 +75,50 @@ class Organization(models.Model):
 # receive some help.
 
 
+class DonationCenterQuerySet(models.QuerySet):
+    def visible(self):
+        """Active centers whose campaign has not ended."""
+        return self.filter(active=True).filter(
+            models.Q(end_date__isnull=True) | models.Q(end_date__gte=timezone.localdate())
+        )
+
+
 class DonationCenter(models.Model):
     name = models.CharField("Nombre del lugar", max_length=200)
+    description = models.TextField(
+        "Descripción",
+        help_text="Qué donaciones reciben y cualquier información útil antes de llevarlas",
+        blank=True,
+        default="",
+    )
+    contact_name = models.CharField(
+        "Persona de contacto",
+        help_text="Persona o institución responsable del centro",
+        max_length=200,
+        blank=True,
+        default="",
+    )
     phone = models.CharField("Teléfono de contacto", max_length=30, blank=True, null=True)
+    schedule = models.CharField(
+        "Horario",
+        help_text="Días y horas en que reciben donaciones",
+        max_length=200,
+        blank=True,
+        default="",
+    )
+    source_url = models.URLField(
+        "Fuente",
+        help_text="Enlace a la publicación o anuncio original",
+        max_length=500,
+        blank=True,
+        default="",
+    )
+    end_date = models.DateField(
+        "Fecha de fin",
+        help_text="Último día en que reciben donaciones. Después de esa fecha el centro deja de mostrarse en el mapa",
+        blank=True,
+        null=True,
+    )
     location = models.PointField("Ubicación", srid=4326,)
     address = models.CharField(
         "Dirección",
@@ -110,27 +135,14 @@ class DonationCenter(models.Model):
     )
     history = HistoricalRecords()
 
-    # TODO - getCity() se utliza en HelpRequest y otros modelos. Se podria unificar
-    def _get_city(self):
-        geolocator = Nominatim(user_agent="ayudapy")
-        cordstr = "%s, %s" % self.location.coords[::-1]
-        location = geolocator.reverse(cordstr, language="es")
-        city = ""
-        if location.raw.get("address"):
-            if location.raw["address"].get("city"):
-                city = location.raw["address"]["city"]
-            elif location.raw["address"].get("town"):
-                city = location.raw["address"]["town"]
-            elif location.raw["address"].get("locality"):
-                city = location.raw["address"]["locality"]
-        return city
+    objects = DonationCenterQuerySet.as_manager()
+
+    @property
+    def is_expired(self):
+        return self.end_date is not None and self.end_date < timezone.localdate()
 
     def save(self, *args, **kwargs):
-        from unidecode import unidecode
-
-        city = self._get_city()
-        self.city = city
-        self.city_code = unidecode(city).replace(" ", "_")
+        update_city(self)
         if self.phone:
             self.phone = self.phone.replace(" ", "")
         return super().save(*args, **kwargs)
@@ -166,26 +178,8 @@ class Profile(models.Model):
         "Agregado", auto_now_add=True, null=True, blank=True, db_index=True
     )
 
-    def _get_city(self):
-        geolocator = Nominatim(user_agent="ayudapy")
-        cordstr = "%s, %s" % self.location.coords[::-1]
-        location = geolocator.reverse(cordstr, language="es")
-        city = ""
-        if location.raw.get("address"):
-            if location.raw["address"].get("city"):
-                city = location.raw["address"]["city"]
-            elif location.raw["address"].get("town"):
-                city = location.raw["address"]["town"]
-            elif location.raw["address"].get("locality"):
-                city = location.raw["address"]["locality"]
-        return city
-
     def save(self, *args, **kwargs):
-        from unidecode import unidecode
-
-        city = self._get_city()
-        self.city = city
-        self.city_code = unidecode(city).replace(" ", "_")
+        update_city(self)
         return super().save(*args, **kwargs)
 
     def __str__(self):

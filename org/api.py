@@ -18,20 +18,25 @@ class DynamicSearchFilter(filters.SearchFilter):
         return request.GET.getlist('search_fields', [])
 
 
-class DonationCenterViewSet(viewsets.ModelViewSet):
-    queryset = DonationCenter.objects.filter(active=True).order_by('-id')
+class DonationCenterViewSet(viewsets.ReadOnlyModelViewSet):
+    # Read-only: only staff with org.add_donationcenter may create centers (/ceder).
     serializer_class = DonationCenterSerializer
     filter_backends = [InBBoxFilter, DjangoFilterBackend, DynamicSearchFilter,]
-    search_fields = ['=id', 'name', 'phone',]
+    search_fields = ['title', 'phone',]
     filterset_fields = ['city']
     bbox_filter_field = 'location'
     bbox_filter_include_overlapping = True
 
+    def get_queryset(self):
+        return DonationCenter.objects.visible().order_by('-id')
+
 
 class DonationCenterGeoViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = DonationCenter.objects.filter(active=True).order_by('-pk')
     pagination_class = None
     serializer_class = DonationCenterGeoJSONSerializer
     bbox_filter_field = 'location'
     filter_backends = (InBBoxFilter, DynamicSearchFilter,)
     bbox_filter_include_overlapping = True
+
+    def get_queryset(self):
+        return DonationCenter.objects.visible().order_by('-pk')

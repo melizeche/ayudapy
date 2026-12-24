@@ -9,15 +9,25 @@ class DonationForm(forms.ModelForm):
         model = DonationCenter
         fields = (
             "name",
+            "description",
+            "contact_name",
             "phone",
+            "schedule",
             "location",
             "address",
+            "source_url",
+            "end_date",
         )
         widgets = {
             "location": LeafletWidget(),
             "name": forms.TextInput(attrs={"class": "input"}),
             "phone": forms.TextInput(attrs={"class": "input", "type": "tel"}),
             "address": forms.TextInput(attrs={"class": "input"}),
+            "description": forms.Textarea(attrs={"class": "textarea", "rows": 4}),
+            "contact_name": forms.TextInput(attrs={"class": "input"}),
+            "schedule": forms.TextInput(attrs={"class": "input"}),
+            "source_url": forms.URLInput(attrs={"class": "input"}),
+            "end_date": forms.DateInput(attrs={"class": "input", "type": "date"}, format="%Y-%m-%d"),
         }
         error_messages = {
             NON_FIELD_ERRORS: {

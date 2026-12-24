@@ -1,0 +1,1 @@
+{# The commit the server runs; running_version only exists for staff (core.context_processors). #}{% if running_version.sha %}<a href="https://github.com/melizeche/ayudapy/commit/{{ running_version.sha }}" title="{{ running_version.sha }}" target="_blank" rel="noopener noreferrer"><code>{{ running_version.short }}</code></a>{% else %}desconocida{% endif %}

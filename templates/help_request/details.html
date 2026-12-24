@@ -4,6 +4,7 @@
 
 {% block fb-title %} Pedido #{{help_request.id}} - {{ help_request.title}} {% endblock %} 
 {% block fb-description %} {{help_request.message}} {% endblock %} 
+{% block fb-url %}{{ request.scheme }}://{{ request.get_host }}{{ request.path }}{% endblock %}
 
 {% load leaflet_tags %} 
 {% load static %}
@@ -21,8 +22,12 @@
           <span>{% trans "Home" %}</span>
         </a>
       </li>
+      {% if emergency %}
+      <li><a href="{{ emergency.get_absolute_url }}">{{ emergency.name }}</a></li>
+      {% else %}
       <li><a href="/dar">{% trans "Information" %}</a></li>
       <li><a href="/pedidos">{% trans "Requests" %}</a></li>
+      {% endif %}
       <li class="is-active"><a href="#" aria-current="page">{% trans "Request" %} {{help_request.id}}</a></li>
       </ul>
   </nav>

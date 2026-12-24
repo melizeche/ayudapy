@@ -11,6 +11,7 @@ class HelpRequestSerializer(GeoModelSerializer):
         geo_field = 'location'
 
 
+# HelpRequestGeoViewSet.list() builds this same output by hand
 class HelpRequestGeoJSONSerializer(GeoFeatureModelSerializer):
     class Meta:
         model = HelpRequest

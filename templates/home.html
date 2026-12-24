@@ -3,6 +3,18 @@
 
 {% block content %}
 <div class="is-fullhd">
+    {% for emergency in emergencies %}
+    <div class="columns is-centered">
+        <div class="column is-6">
+            <a href="{{ emergency.get_absolute_url }}">
+                <article class="tile is-child notification has-text-centered" style="background-color: #e0393e; color: white;">
+                    <p class="title is-4"><span aria-hidden="true">⚠️</span> {{ emergency.button_text }}</p>
+                    {% if emergency.button_subtitle %}<p class="subtitle is-size-7">{{ emergency.button_subtitle }}</p>{% endif %}
+                </article>
+            </a>
+        </div>
+    </div>
+    {% endfor %}
     {% if not perms.org.add_donationcenter %}
     <div class="columns is-centered">
         <div class="column is-3">
@@ -22,8 +34,9 @@
             </a>
         </div>
     </div>
+    {% if show_donation_centers %}
     <div class="columns is-centered">
-        <!--<div class="column is-3">
+        <div class="column is-3">
             <a href="/donaciones">
                 <article class="tile is-child notification has-text-centered" style="background-color: #6e6bd1; color: white;">
                     <p class="title is-4">{% trans "Donation Centers!" %}</p>
@@ -31,15 +44,8 @@
                 </article>
             </a>
         </div>
-        <div class="column is-3">
-            <a href="/voluntario/legal">
-                <article class="tile is-child notification has-text-centered" style="background-color: #f95d82; color: white;">
-                    <p class="title is-4">{% trans "I want to volunteer!" %}</p>
-                    <p class="subtitle is-size-7">{% trans "Help us to help" %}</p>
-                </article>
-            </a>
-        </div> -->
     </div>
+    {% endif %}
     {% else %}
     <div class="columns is-centered">
         <div class="column is-4">
@@ -50,7 +56,8 @@
                 </article>
             </a>
         </div>
-        <!-- <div class="column is-4">
+        {% if show_donation_centers %}
+        <div class="column is-4">
             <a href="/donaciones">
                 <article class="tile is-child notification has-text-centered" style="background-color: #6e6bd1; color: white;">
                     <p class="title is-4">{% trans "Donation Centers!" %}</p>
@@ -58,6 +65,7 @@
                 </article>
             </a>
         </div>
+        {% endif %}
         <div class="column is-4">
             <a href="/donar">
                 <article class="tile is-child notification has-text-centered" style="background-color: #f95d82; color: white;">
@@ -65,7 +73,7 @@
                     <p class="subtitle is-6 is-size-7">{% trans "Register a Donation Center" %}</p>
                 </article>
             </a>
-        </div> -->
+        </div>
     </div>
     {% endif %}
 </div>

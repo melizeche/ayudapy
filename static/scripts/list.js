@@ -4,6 +4,7 @@
   var LIST_URL = "/pedidos/";
   var LIST_BY_CITY_URL = "/pedidos_ciudad/";
   var TITLE = "Pedido";
+  var INITIAL_ZOOM = 11;
   var ICON_URL = "/static/icons/marker-icon-2x-green.png";
   
   /**
@@ -24,8 +25,6 @@
     // show the spinner while we bootstrap
     this.loadingIndicator.show();
 
-    // Use Leaflet API here
-    map.setZoom(13);
     map.options.minZoom = 8;
 
     map.addControl(
@@ -38,6 +37,14 @@
     );
     this.setupViewListeners();
     this.setupCitiesDropdown();
+
+    // Requests load on 'moveend', which setZoom only fires when the zoom
+    // actually changes. If the map already opens at INITIAL_ZOOM, load directly.
+    if (map.getZoom() === INITIAL_ZOOM) {
+      this.requestGeoData();
+    } else {
+      map.setZoom(INITIAL_ZOOM);
+    }
   }
 
   ListRequestView.prototype.setupViewListeners = setupViewListeners;
@@ -197,22 +204,35 @@
       });
   }
 
+  /**
+   * Escape text from the API (names and titles typed by anyone) before
+   * putting it in popup HTML, so it is shown as text and never run.
+   */
+  function escapeHTML(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function loadMarkersAndGroup(map, data) {
     var markerClusters = L.markerClusterGroup();
     var layerGroup = L.geoJSON(data, {
       onEachFeature: function (feature, layer) {
         var popup =
           '<a class="subtitle" href="' + LIST_URL +
-          feature.properties.pk +
+          escapeHTML(feature.properties.pk) +
           '"><h1>'+ TITLE +' #' +
-          feature.properties.pk +
+          escapeHTML(feature.properties.pk) +
           '</h1></a><p class="has-text-weight-bold">Nombre: ' +
-          feature.properties.name +
+          escapeHTML(feature.properties.name) +
           '</p><p>' +
-          feature.properties.title +
+          escapeHTML(feature.properties.title) +
           '</p>' +
           '<a class="is-size-6" href="' + LIST_URL +
-          feature.properties.pk +
+          escapeHTML(feature.properties.pk) +
           '">Ver '+ TITLE +'</a>';
         layer.bindPopup(popup);
 
@@ -229,16 +249,16 @@
       onEachFeature: function (feature, layer) {
         var popup =
           '<a class="subtitle" href="' + LIST_URL +
-          feature.properties.pk +
+          escapeHTML(feature.properties.pk) +
           '"><h1>'+ TITLE +' #' +
-          feature.properties.pk +
+          escapeHTML(feature.properties.pk) +
           '</h1></a><p class="has-text-weight-bold">Nombre: ' +
-          feature.properties.name +
+          escapeHTML(feature.properties.name) +
           '</p><p>' +
-          feature.properties.title +
+          escapeHTML(feature.properties.title) +
           '</p>' +
           '<a class="is-size-6" href="' + LIST_URL +
-          feature.properties.pk +
+          escapeHTML(feature.properties.pk) +
           '">Ver '+ TITLE +'</a>';
         layer.bindPopup(popup);
       },

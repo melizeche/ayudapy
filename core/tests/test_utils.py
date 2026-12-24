@@ -9,7 +9,13 @@ from unittest import mock
 from PIL import Image
 from django.test import SimpleTestCase
 
-from core.utils import create_thumbnail, image_to_base64, rename_img, text_to_image
+from core.utils import city_to_code, create_thumbnail, image_to_base64, rename_img, text_to_image
+
+
+class CityToCodeTests(SimpleTestCase):
+    def test_strips_accents_and_replaces_spaces(self):
+        self.assertEqual("Nemby_Vieja", city_to_code("Ñemby Vieja"))
+        self.assertEqual("", city_to_code(""))
 
 
 class CreateThumbnailTests(SimpleTestCase):

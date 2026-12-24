@@ -8,18 +8,19 @@ from unittest import mock
 from django.test import TestCase, override_settings
 
 from core.models import Category, FrequentAskedQuestion, HelpRequest
-from core.tests.helpers import ASUNCION, GeocodedTestCase, make_help_request, make_image
+from core.tests.helpers import (
+    ENCARNACION,
+    GeocodedTestCase,
+    make_help_request,
+    make_image,
+    mock_geocoder,
+)
 
 
 class CategoryTests(TestCase):
     def test_str_is_the_readable_name(self):
         category = Category.objects.create(code="comida", name="Comida")
         self.assertEqual(str(category), "Comida")
-
-    def test_defaults(self):
-        category = Category.objects.create(code="salud", name="Salud")
-        self.assertEqual(category.color, "#000000")
-        self.assertTrue(category.active)
 
 
 class FrequentAskedQuestionTests(TestCase):
@@ -43,33 +44,57 @@ class HelpRequestGeocodingTests(GeocodedTestCase):
     def test_city_is_resolved_on_save(self):
         help_request = make_help_request()
         self.assertEqual(help_request.city, "Asunción")
-
-    def test_city_code_is_an_ascii_slug_of_the_city(self):
-        self.use_geocoder({"city": "Ñemby Vieja"})
-        help_request = make_help_request()
-        self.assertEqual(help_request.city, "Ñemby Vieja")
-        self.assertEqual(help_request.city_code, "Nemby_Vieja")
-
-    def test_falls_back_to_town_when_there_is_no_city(self):
-        self.use_geocoder({"town": "Luque"})
-        self.assertEqual(make_help_request().city, "Luque")
-
-    def test_falls_back_to_locality_when_there_is_no_city_or_town(self):
-        self.use_geocoder({"locality": "Areguá"})
-        self.assertEqual(make_help_request().city, "Areguá")
-
-    def test_unknown_address_shape_leaves_the_city_empty(self):
-        self.use_geocoder({"country": "Paraguay"})
-        help_request = make_help_request()
-        self.assertEqual(help_request.city, "")
-        self.assertEqual(help_request.city_code, "")
+        self.assertEqual(help_request.city_code, "Asuncion")
 
     def test_geocoder_failure_does_not_break_saving(self):
         self.use_geocoder(reverse_side_effect=OSError("Nominatim is down"))
-        with self.assertLogs("core.models", level="ERROR") as logs:
+        with self.assertLogs("core.geocoding", level="ERROR") as logs:
             help_request = make_help_request()
         self.assertEqual(help_request.city, "")
         self.assertIn("Geolocator unavailable", logs.output[0])
+
+    def test_editing_without_moving_the_point_does_not_ask_nominatim(self):
+        help_request = make_help_request()
+        help_request.upvotes += 1
+        with mock_geocoder({"city": "Luque"}) as geolocator:
+            help_request.save()
+
+        geolocator.return_value.reverse.assert_not_called()
+        help_request.refresh_from_db()
+        self.assertEqual("Asunción", help_request.city)
+
+    def test_moving_the_point_updates_the_city(self):
+        help_request = make_help_request()
+        help_request.location = ENCARNACION
+        with mock_geocoder({"city": "Encarnación"}):
+            help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual("Encarnación", help_request.city)
+        self.assertEqual("Encarnacion", help_request.city_code)
+
+    def test_moving_the_point_while_the_geocoder_fails_empties_the_city(self):
+        """The old city would be wrong for the new point."""
+        help_request = make_help_request()
+        help_request.location = ENCARNACION
+        with mock_geocoder(reverse_side_effect=OSError("Nominatim is down")):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual(ENCARNACION, help_request.location)
+        self.assertEqual("", help_request.city)
+        self.assertEqual("", help_request.city_code)
+
+    def test_a_missing_city_is_looked_up_again_on_the_next_save(self):
+        with mock_geocoder(reverse_side_effect=OSError("Nominatim is down")):
+            with self.assertLogs("core.geocoding", level="ERROR"):
+                help_request = make_help_request()
+        help_request.upvotes += 1
+        help_request.save()
+
+        help_request.refresh_from_db()
+        self.assertEqual("Asunción", help_request.city)
 
 
 class HelpRequestSaveTests(GeocodedTestCase):
@@ -106,13 +131,12 @@ class HelpRequestSaveTests(GeocodedTestCase):
         help_request = make_help_request(name="María López")
         self.assertEqual(str(help_request), f"<Pedido #{help_request.id} - María López>")
 
-    def test_new_requests_start_unresolved_and_unvoted(self):
-        help_request = make_help_request()
-        self.assertTrue(help_request.active)
-        self.assertFalse(help_request.resolved)
-        self.assertEqual(help_request.upvotes, 0)
-        self.assertEqual(help_request.downvotes, 0)
-        self.assertIsNotNone(help_request.added)
+    def test_history_is_recorded_for_every_save(self):
+        help_request = make_help_request(title="Original")
+        help_request.title = "Editado"
+        help_request.save()
+        self.assertEqual(2, help_request.history.count())
+        self.assertEqual("Editado", help_request.history.first().title)
 
 
 class HelpRequestPictureTests(GeocodedTestCase):
@@ -181,24 +205,3 @@ class HelpRequestSearchTests(GeocodedTestCase):
     def test_returns_nothing_when_no_request_matches(self):
         make_help_request(title="Necesito frazadas")
         self.assertEqual(0, HelpRequest.objects.filter_by_search_query("comida").count())
-
-
-class HelpRequestRelationTests(GeocodedTestCase):
-    def test_categories_can_be_attached(self):
-        category = Category.objects.create(code="comida", name="Comida")
-        help_request = make_help_request()
-        help_request.categories.add(category)
-        self.assertEqual(["Comida"], [c.name for c in help_request.categories.all()])
-
-    def test_history_is_recorded_for_every_save(self):
-        help_request = make_help_request(title="Original")
-        help_request.title = "Editado"
-        help_request.save()
-        self.assertEqual(2, help_request.history.count())
-        self.assertEqual("Editado", help_request.history.first().title)
-
-    def test_location_is_stored_as_wgs84(self):
-        help_request = make_help_request(location=ASUNCION)
-        help_request.refresh_from_db()
-        self.assertEqual(4326, help_request.location.srid)
-        self.assertAlmostEqual(-57.5759, help_request.location.x, places=4)

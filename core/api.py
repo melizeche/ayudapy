@@ -1,8 +1,9 @@
 from datetime import date, timedelta
 from django.http import JsonResponse
 from django_filters.rest_framework import DjangoFilterBackend
-from django.db.models import Count
+from django.db.models import Count, F, FloatField, Func
 from django.db.models.functions import TruncDate
+from django.utils import timezone
 from rest_framework import filters
 from rest_framework import viewsets, status, mixins
 from rest_framework.response import Response
@@ -25,11 +26,13 @@ class DynamicSearchFilter(filters.SearchFilter):
         return request.GET.getlist('search_fields', [])
 
 
-class HelpRequestViewSet(viewsets.ModelViewSet):
+class HelpRequestViewSet(viewsets.ReadOnlyModelViewSet):
+    # Read-only: requests are created through the /solicitar form, and no
+    # client (website, iOS, Android) writes through the API.
     queryset = HelpRequest.objects.filter(active=True, resolved=False).order_by('-id')
     serializer_class = HelpRequestSerializer
     filter_backends = [InBBoxFilter, DjangoFilterBackend, DynamicSearchFilter, ]
-    search_fields = ['=id', 'name', 'title', 'phone', ]
+    search_fields = ['title', 'phone', ]
     filterset_fields = {
         'added': ['gte', 'lte', 'date'],
         'city': ['exact'],
@@ -49,6 +52,28 @@ class HelpRequestGeoViewSet(viewsets.ReadOnlyModelViewSet):
         'city': ['exact'],
     }
     bbox_filter_include_overlapping = True
+
+    def list(self, request, *args, **kwargs):
+        # Same output as HelpRequestGeoJSONSerializer, which is too slow for the full list
+        tz = timezone.get_current_timezone()
+        rows = self.filter_queryset(self.get_queryset()).annotate(
+            lon=Func(F('location'), function='ST_X', output_field=FloatField()),
+            lat=Func(F('location'), function='ST_Y', output_field=FloatField()),
+        ).values_list('pk', 'title', 'name', 'added', 'lon', 'lat')
+        features = [
+            {
+                'type': 'Feature',
+                'geometry': {'type': 'Point', 'coordinates': [lon, lat]},
+                'properties': {
+                    'pk': pk,
+                    'title': title,
+                    'name': name,
+                    'added': added.astimezone(tz).isoformat() if added else None,
+                },
+            }
+            for pk, title, name, added, lon, lat in rows
+        ]
+        return Response({'type': 'FeatureCollection', 'features': features})
 
 
 class CitiesViewSet(viewsets.ReadOnlyModelViewSet):

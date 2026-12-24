@@ -18,10 +18,10 @@ https://www.youtube.com/watch?v=vtIxkRnQxvk
 
 ## Requirements
 
-- Python 3.8+
-- Django 4.2+
+- Python 3.12+
+- Django 5.2+
 - PostGIS 3.0+
-- PostgreSQL 11+
+- PostgreSQL 14+
 - Gettext 0.19+
 
 ## Install
@@ -58,6 +58,31 @@ docker-compose up -d --build
 docker-compose exec app ./manage.py migrate
 ```
 
+## Telegram notifications
+
+To get the new help requests in a Telegram group, create a bot with
+[@BotFather](https://t.me/BotFather), add it to the group and set these in `conf/.env`:
+
+```
+TELEGRAM_BOT_TOKEN=<token from BotFather>
+TELEGRAM_CHAT_ID=<id of the group>
+```
+
+If either one is missing, nothing is sent.
+
+The requests are not announced one by one: `./manage.py send_telegram_digest`
+sends one message with the active requests not announced yet (at most 20 listed,
+plus a link to the rest), and nothing if there are none. Schedule it with cron,
+for example every half hour:
+
+```
+*/30 * * * * cd /path/to/ayudapy && /path/to/venv/bin/python manage.py send_telegram_digest >/dev/null
+```
+
+Requests that are no longer active or already resolved when it runs are left out.
+If Telegram fails, the command exits with an error (which cron mails, since
+only stdout is discarded) and the next run sends those requests.
+
 ## Running the tests
 
 The suite needs a PostGIS database, so point `DATABASE_URL` at one (the
@@ -77,6 +102,11 @@ Useful variations:
 
 The tests never reach the network: `core.tests.helpers.mock_geocoder` replaces
 Nominatim, which the models otherwise call on every `save()`.
+
+## Deploy
+
+Production is deployed from GitHub Actions (**Deploy to production**, run by
+hand). How it works and how to set it up: [docs/deploy.md](docs/deploy.md).
 
 ## Want to help?
 
