@@ -28,7 +28,7 @@ from django.db import connections
 from django.test import override_settings, tag
 
 from core.models import HelpRequest
-from core.tests.helpers import mock_geocoder
+from core.tests.helpers import make_help_request, mock_geocoder
 from org.tests.test_views import make_donation_center
 
 try:
@@ -164,6 +164,22 @@ class HelpRequestJourneyTests(StaticLiveServerTestCase):
 
         # ... and listed in the table under the map.
         expect(self.page.locator("#table")).to_contain_text(title)
+        self.assertNoJavaScriptErrors()
+
+    def test_follow_a_department_link_to_its_requests_and_map(self):
+        with mock_geocoder({"city": "Encarnación", "state": "Itapúa"}):
+            wanted = make_help_request(title="Pedido de Itapúa")
+        make_help_request(title="Pedido de otra zona")
+
+        self.page.goto(self.url("/pedidos"))
+        link = self.page.get_by_role("link", name="Itapúa", exact=True)
+        self.page.locator("details", has_text="Itapúa").locator("summary").click()
+        with self.page.expect_response(lambda r: "/api/v1/helprequestsgeo/?department_code=" in r.url) as geo:
+            link.click()
+        self.assertEqual([wanted.pk], [f["properties"]["pk"] for f in geo.value.json()["features"]])
+        expect(self.page.locator(".panel")).to_contain_text(wanted.title)
+        expect(self.page.locator(".panel")).not_to_contain_text("Pedido de otra zona")
+        expect(self.page.locator("#main .leaflet-marker-pane .leaflet-marker-icon")).to_have_count(1)
         self.assertNoJavaScriptErrors()
 
     def test_the_form_refuses_a_request_without_a_location(self):

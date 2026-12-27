@@ -152,6 +152,7 @@ hand). How it works and how to set it up: [docs/deploy.md](docs/deploy.md).
 - Miguel Báez https://github.com/migueljoba 
 - Osbarge https://github.com/osbarge
 - Pablo Santa Cruz https://github.com/pablo
+- Rami Zwebti https://github.com/ramizwebti
 
 ## TODO
 

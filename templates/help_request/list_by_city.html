@@ -19,7 +19,7 @@
 
 {% block content%}
 <div class="title center">
-  Pedidos en {{city}}
+  Pedidos en {{area}}
 </div>
 <div class="subtitle center">
     <a href="/pedidos"> (ver todos)</a>
@@ -46,7 +46,7 @@
       <div class="column is-6">
         <div class="panel is-info">
           <p class="panel-heading">
-            Últimos pedidos de ayuda en {{city}}
+            Últimos pedidos de ayuda en {{area}}
           </p>
           <div style="overflow-y:auto;max-height:75vh;padding:15px;">
             {% for pedido in list_paginated %}
@@ -100,9 +100,8 @@
       function main_map_init(map, options) {
           this.map = map
           var getData = new Promise(function(resolve, reject) {
-            var city = window.location.pathname.split("/")[2]
             var xmlRequest = new XMLHttpRequest();
-            xmlRequest.open('GET', "/api/v1/helprequestsgeo/?search="+city+"&search_fields=city_code", true);
+            xmlRequest.open('GET', "/api/v1/helprequestsgeo/?{{ map_query }}", true);
             xmlRequest.onload = function(){
               if (this.status >= 200 && this.status < 300) { 
                 resolve(this.response); } 

@@ -10,7 +10,7 @@ from django.shortcuts import (
     get_object_or_404,
 )
 
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlencode
 import json
 import datetime
 import base64
@@ -177,15 +177,31 @@ def view_faq(request):
 
 
 def list_requests(request):
-    cities = [(i['city'], i['city_code']) for i in HelpRequest.objects.filter(active=True, resolved=False).values(
+    open_requests = HelpRequest.objects.filter(active=True, resolved=False)
+    cities = [(i['city'], i['city_code']) for i in open_requests.values(
         'city', 'city_code').distinct('city_code').order_by('city_code')]
-    context = {"list_cities": cities}
+    departments = (open_requests.exclude(department_code="")
+                   .order_by("department_code", "department").distinct("department_code")
+                   .values_list("department", "department_code"))
+    context = {"list_cities": cities, "list_departments": departments}
     return render(request, "help_request/list.html", context)
 
 
 def list_by_city(request, city):
-    list_help_requests = HelpRequest.objects.filter(city_code=city, active=True, resolved=False).order_by("-added")  # TODO limit this
-    city = list_help_requests[0].city
+    return _list_by_area(request, "city", city)
+
+
+def list_by_department(request, department):
+    return _list_by_area(request, "department", department)
+
+
+def _list_by_area(request, area, code):
+    filters = {f"{area}_code": code}
+    list_help_requests = HelpRequest.objects.filter(active=True, resolved=False, **filters).order_by("-added", "-pk")
+    first = list_help_requests.first()
+    if first is None:
+        raise Http404
+    name = getattr(first, area)
 
     page = request.GET.get('page', 1)
     paginate_by = 25
@@ -197,7 +213,8 @@ def list_by_city(request, city):
     except EmptyPage:
         list_paginated = paginator.page(paginator.num_pages)
 
-    context = {"list_help": list_help_requests, "city": city, "list_paginated": list_paginated}
+    context = {"list_help": list_help_requests, area: name, "area": name,
+               "map_query": urlencode(filters), "list_paginated": list_paginated}
     return render(request, "help_request/list_by_city.html", context)
 
 def view_emergency(request, slug):

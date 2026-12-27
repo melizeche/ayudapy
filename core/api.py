@@ -50,6 +50,8 @@ class HelpRequestGeoViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_fields = {
         'added': ['gte', 'lte', 'date'],
         'city': ['exact'],
+        'city_code': ['exact'],
+        'department_code': ['exact'],
     }
     bbox_filter_include_overlapping = True
 
