@@ -28,6 +28,7 @@ urlpatterns = [
     path('solicitar', core_views.request_form, name="request-form"),
     path('pedidos/<int:id>', core_views.view_request, name='pedidos-detail'),
     path('pedidos_ciudad/<slug:city>', core_views.list_by_city, name='pedidos-by-city'),
+    path('pedidos_departamento/<slug:department>', core_views.list_by_department, name='pedidos-by-department'),
     path('pedidos', core_views.list_requests),
     path('emergencia/<slug:slug>', core_views.view_emergency, name='emergency-detail'),
     # donations

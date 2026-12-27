@@ -57,6 +57,16 @@
                       </select>
                   </datalist>
               </div>
+              {% if list_departments %}
+                <details class="mt-2">
+                  <summary>{% trans "Find requests by department" %}</summary>
+                  <div class="buttons are-small mt-2">
+                    {% for department, code in list_departments %}
+                      <a class="button is-link is-outlined" href="{% url 'pedidos-by-department' code %}">{{ department }}</a>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% endif %}
             </div>
           </div> 
         </div>

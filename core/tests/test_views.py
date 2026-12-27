@@ -104,6 +104,46 @@ class ListRequestsViewTests(GeocodedTestCase):
         self.assertEqual([], response.context["list_cities"])
 
 
+class ListByDepartmentViewTests(GeocodedTestCase):
+    def test_links_only_to_departments_with_open_requests(self):
+        self.use_geocoder({"city": "Encarnación", "state": "Itapúa"})
+        make_help_request()
+        make_help_request()
+        self.use_geocoder({"city": "Luque", "state": "Central"})
+        make_help_request(resolved=True)
+        make_help_request(active=False)
+        self.use_geocoder({"city": "Asunción"})
+        make_help_request()
+        response = self.client.get("/pedidos")
+        self.assertContains(response, reverse("pedidos-by-department", args=["itapua"]), count=1)
+        self.assertContains(response, "Itapúa")
+        self.assertNotContains(response, reverse("pedidos-by-department", args=["central"]))
+
+    def test_map_and_list_cover_the_same_department_across_cities(self):
+        self.use_geocoder({"city": "Luque", "state": "Central"})
+        first = make_help_request()
+        make_help_request(resolved=True)
+        make_help_request(active=False)
+        self.use_geocoder({"town": "Areguá", "state": "Central"})
+        second = make_help_request()
+        self.use_geocoder({"city": "Other", "state": "Central Norte"})
+        make_help_request()
+
+        response = self.client.get(reverse("pedidos-by-department", args=["central"]))
+        self.assertEqual([second.pk, first.pk], [r.pk for r in response.context["list_paginated"]])
+        url = "/api/v1/helprequestsgeo/?department_code=central"
+        self.assertContains(response, url)
+        features = self.client.get(url).json()["features"]
+        self.assertCountEqual([first.pk, second.pk], [f["properties"]["pk"] for f in features])
+
+    def test_department_pages_and_stale_links(self):
+        url = reverse("pedidos-by-department", args=["central"])
+        self.assertEqual(404, self.client.get(url).status_code)
+        make_help_requests(26, department="Central", department_code="central")
+        response = self.client.get(url, {"page": 2})
+        self.assertEqual(1, len(response.context["list_paginated"]))
+
+
 class ListByCityViewTests(GeocodedTestCase):
     def test_lists_the_requests_of_one_city_only(self):
         wanted = make_help_request(title="Pedido en Asunción")

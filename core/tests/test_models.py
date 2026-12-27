@@ -41,6 +41,30 @@ class FrequentAskedQuestionTests(TestCase):
 
 
 class HelpRequestGeocodingTests(GeocodedTestCase):
+    def test_city_and_department_use_one_lookup_and_follow_the_point(self):
+        with mock_geocoder({"city": "Luque", "state": "Central"}) as geolocator:
+            request = make_help_request()
+            request.save()
+        geolocator.return_value.reverse.assert_called_once()
+        self.assertEqual(("Luque", "Central"), (request.city, request.department))
+
+        request.location = ENCARNACION
+        with mock_geocoder({"town": "Encarnación", "province": "Itapúa"}):
+            request.save(update_fields=["location"])
+        request.refresh_from_db()
+        self.assertEqual(("Encarnación", "Itapúa", "itapua"),
+                         (request.city, request.department, request.department_code))
+
+    def test_moving_during_an_outage_clears_the_old_department(self):
+        self.use_geocoder({"city": "Luque", "state": "Central"})
+        request = make_help_request()
+        request.location = ENCARNACION
+        self.use_geocoder(reverse_side_effect=OSError("offline"))
+        with self.assertLogs("core.geocoding", level="ERROR"):
+            request.save()
+        request.refresh_from_db()
+        self.assertEqual(("", ""), (request.department, request.department_code))
+
     def test_city_is_resolved_on_save(self):
         help_request = make_help_request()
         self.assertEqual(help_request.city, "Asunción")

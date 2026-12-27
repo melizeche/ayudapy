@@ -114,6 +114,8 @@ class HelpRequest(models.Model):
     downvotes = models.IntegerField(default=0, blank=True)
     city = models.CharField(max_length=50, blank=True, default="", editable=False)
     city_code = models.CharField(max_length=50, blank=True, default="", editable=False)
+    department = models.CharField(max_length=128, blank=True, default="", editable=False)
+    department_code = models.SlugField(max_length=128, blank=True, default="", editable=False)
     categories = models.ManyToManyField(Category, blank=True)
     search_vector = SearchVectorField()
     history = HistoricalRecords()
@@ -128,7 +130,11 @@ class HelpRequest(models.Model):
         return HelpRequest.objects.filter(phone=self.phone).update(active=False)
 
     def save(self, *args, **kwargs):
-        update_city(self)
+        update_city(self, include_department=True)
+        if kwargs.get("update_fields") and "location" in kwargs["update_fields"]:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                "city", "city_code", "department", "department_code"
+            }
         self.phone = self.phone.replace(" ", "")
         if not self.id:
             self._deactivate_duplicates()

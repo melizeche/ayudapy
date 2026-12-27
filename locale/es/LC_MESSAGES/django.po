@@ -558,6 +558,10 @@ msgstr "Pedidos cercanos"
 msgid "Find your city"
 msgstr "Seleccionar ciudad"
 
+#: templates/help_request/list.html:60
+msgid "Find requests by department"
+msgstr "Buscar pedidos por departamento"
+
 #: templates/help_request/list.html:45
 msgid "If you can't find your city it's because there are no requests nearby."
 msgstr "Si no ves tu ciudad es porque no hay pedidos"
