@@ -9,13 +9,28 @@ from unittest import mock
 from PIL import Image
 from django.test import SimpleTestCase
 
-from core.utils import city_to_code, create_thumbnail, image_to_base64, rename_img, text_to_image
+from core.utils import city_to_code, create_thumbnail, image_to_base64, rename_img, text_to_image, whatsapp_number
 
 
 class CityToCodeTests(SimpleTestCase):
     def test_strips_accents_and_replaces_spaces(self):
         self.assertEqual("Nemby_Vieja", city_to_code("Ñemby Vieja"))
         self.assertEqual("", city_to_code(""))
+
+
+class WhatsappNumberTests(SimpleTestCase):
+    def test_local_numbers_get_the_country_code(self):
+        for phone in ("0981123456", "0981 123-456", "(0981)123456", "981123456"):
+            with self.subTest(phone=phone):
+                self.assertEqual("595981123456", whatsapp_number(phone))
+
+    def test_numbers_with_a_country_code_are_kept(self):
+        for phone in ("+595981123456", "+595 981 123-456", "+595 0981 123456", "595981123456"):
+            with self.subTest(phone=phone):
+                self.assertEqual("595981123456", whatsapp_number(phone))
+
+    def test_numbers_from_other_countries_are_kept(self):
+        self.assertEqual("5545999123456", whatsapp_number("+5545999123456"))
 
 
 class CreateThumbnailTests(SimpleTestCase):

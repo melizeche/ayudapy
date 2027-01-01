@@ -19,7 +19,7 @@ from .api import StatsSummaryView
 from .forms import HelpRequestForm
 from .models import Emergency, EmergencyContact, HelpRequest, HelpRequestOwner, FrequentAskedQuestion
 from .serializers import HelpRequestGeoJSONSerializer
-from .utils import text_to_image, image_to_base64
+from .utils import text_to_image, image_to_base64, whatsapp_number
 from org.models import DonationCenter
 
 
@@ -108,7 +108,7 @@ def view_request(request, id):
         "name": help_request.name,
         "thumbnail": help_request.thumb if help_request.picture else "/static/img/logo.jpg",
         "phone_number_img": image_to_base64(text_to_image(help_request.phone, 300, 50)),
-        "whatsapp": '595'+help_request.phone[1:]+'?text=Hola+'+help_request.name
+        "whatsapp": whatsapp_number(help_request.phone)+'?text=Hola+'+help_request.name
                     + ',+te+escribo+por+el+pedido+que+hiciste:+'+quote_plus(help_request.title)
                     + '+https:'+'/'+'/'+'ayudapy.org/pedidos/'+help_request.id.__str__(),
         "active_requests": active_requests,

@@ -17,6 +17,19 @@ def city_to_code(city: str) -> str:
 
     return unidecode(city).replace(" ", "_")
 
+
+def whatsapp_number(phone: str) -> str:
+    """``phone`` as wa.me needs it: only digits, with the country code.
+
+    People write their number in many ways ("0981 123-456", "+595 981 123456"),
+    and numbers without a country code are from Paraguay.
+    """
+    digits = "".join(c for c in phone if c.isdigit())
+    if phone.strip().startswith("+") and not digits.startswith("595"):
+        return digits
+    return "595" + digits.removeprefix("595").removeprefix("0")
+
+
 if "core" in os.getcwd():
     FONT_PATH = "../static/fonts/Roboto-Regular.ttf"
 else:
