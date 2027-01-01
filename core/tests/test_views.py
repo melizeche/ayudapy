@@ -167,6 +167,11 @@ class ViewRequestTests(GeocodedTestCase):
         response = self.client.get(reverse("pedidos-detail", args=[help_request.pk]))
         self.assertTrue(response.context["whatsapp"].startswith("595981123456?text="))
 
+    def test_the_whatsapp_link_does_not_repeat_the_country_code(self):
+        help_request = make_help_request(phone="+595 981 123456")
+        response = self.client.get(reverse("pedidos-detail", args=[help_request.pk]))
+        self.assertTrue(response.context["whatsapp"].startswith("595981123456?text="))
+
     def test_falls_back_to_the_logo_when_there_is_no_picture(self):
         help_request = make_help_request()
         response = self.client.get(reverse("pedidos-detail", args=[help_request.pk]))
